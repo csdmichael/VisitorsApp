@@ -47,6 +47,7 @@ implementation.** See [Disclaimer](DISCLAIMER.md) and [MIT License](LICENSE).
   - [Solution architecture walkthrough](#solution-architecture-walkthrough)
   - [Data and flow walkthrough](#data-and-flow-walkthrough)
   - [Phase 2 walkthrough](#phase-2-walkthrough)
+- [Deployed URLs](#deployed-urls)
 - [Roles and access](#roles-and-access)
 - [User journeys](#user-journeys)
 - [Data model](#data-model)
@@ -197,6 +198,19 @@ The UI has compact desktop, tablet/iPad, and mobile layouts, accessible form lab
 visible API errors, a Microsoft four-square logo header, and contributor/social links.
 No visitor or reporting records are mocked in the frontend. Runtime API and UI
 deployments are separate apps on the same plan, avoiding ZIP deployment overwrites.
+
+## Deployed URLs
+
+- **User interface:** [https://visitors-myaacoub-ui.azurewebsites.net](https://visitors-myaacoub-ui.azurewebsites.net)
+- **API Swagger UI:** [https://visitors-myaacoub-api.azurewebsites.net/docs](https://visitors-myaacoub-api.azurewebsites.net/docs)
+
+The UI deployment completed successfully. The API hostname is provisioned, but
+the API deployment is still in progress and the database migration is blocked:
+Azure SQL public networking is disabled and firewall changes are denied. As a
+result, the Swagger page and live UI operations may remain unavailable until the
+API is deployed, database schema migration 002 is applied, and approved SQL
+connectivity and identity grants are in place. See [Azure infrastructure](#azure-infrastructure)
+for the current blocker; these URLs do not imply end-to-end readiness.
 
 ## Roles and access
 
