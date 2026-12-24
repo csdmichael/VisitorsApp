@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook, load_workbook
 from pydantic import ValidationError
-from sqlalchemy import delete, func, select, true
+from sqlalchemy import case, delete, false, func, select, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -374,7 +374,7 @@ def kiosk_search(token: str, q: str = Query(min_length=2, max_length=200), db: S
         raise HTTPException(422, "Enter at least two characters")
     checked = select(Visit.id).where(Visit.visitor_id == Visitor.id, Visit.session_id == session.id).exists()
     rows = db.execute(
-        select(Visitor.id, Visitor.name, checked.label("checked_in"))
+        select(Visitor.id, Visitor.name, case((checked, true()), else_=false()).label("checked_in"))
         .where(
             Visitor.event_id == event_for(site.id, db).id,
             Visitor.is_active == true(),

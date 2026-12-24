@@ -33,8 +33,8 @@ implementation: staff authentication uses **OTP plus server-side session cookies
 not JWT**; the deployed email integration reuses **Azure Communication Services**
 because no SendGrid service was found; SQL uses **managed identity**, not a stored
 SQL password. Key Vault, Application Insights and the Phase 2 services shown are
-recommendations/designs, not provisioned features. The SQL networking deployment
-blocker is documented [below](#azure-infrastructure).
+recommendations/designs, not provisioned features. The private SQL connectivity
+is documented [below](#azure-infrastructure).
 
 An accelerator for registering visitors and tracking daily visits at community
 sites. **This is not a Microsoft product. Microsoft is not responsible for
@@ -82,9 +82,10 @@ Read the solution diagram from left to right:
 3. **Password-free staff sign-in:** the API sends a short-lived OTP through
    configured SendGrid or ACS, verifies the code, and creates the staff session.
    Provider credentials/identities stay server-side. Visitors never receive OTPs.
-4. **Persistence:** only the API connects to Azure SQL. It validates roles and
+4. **Persistence:** only the API connects to Azure SQL during normal app use. It validates roles and
    site assignments before CRUD, kiosk operations and reports. The API's managed
    identity receives database reader/writer permissions, not migration privileges.
+   A dedicated private-network VM applies migrations separately.
 5. **Security and operations:** managed identity is implemented. Key Vault,
    Application Insights, alerting and broader threat protection shown in the
    diagram are recommended operational additions; application logging alone does
@@ -491,6 +492,8 @@ SQL connections require ODBC Driver
 Boolean filters use equality predicates compatible with Azure SQL `bit` columns;
 SQLite tests also compile authentication, kiosk and reporting queries with the
 SQL Server dialect to catch incompatible predicates before deployment.
+Kiosk search returns its Boolean check-in indicator through `CASE WHEN EXISTS`,
+because SQL Server does not allow a bare `EXISTS` projection.
 SQLAlchemy exception logs hide bound parameters, including authentication data.
 
 ## Azure infrastructure
@@ -556,7 +559,10 @@ concurrency group and GitHub environment and uses a separate OIDC application:
 
 UI builds production Angular, validates the Node server, and deploys only its
 compiled static files/server. API runs Ruff and pytest, then deploys only API
-source, dependencies, startup script and the demo sample bundle. DB sends only the
+source, dependencies, startup script and the demo sample bundle. It waits for
+App Service startup and verifies both SQL health and the staff lookup using a
+unique nonexistent CI account; this probe does not send an OTP.
+DB sends only the
 checked-out migration bundle to a dedicated private-network VM through Azure ARM
 Run Command. The VM installs its SQL driver/dependencies, uses managed identity,
 runs transactional checksum-validated migrations, deletes the execution payload,

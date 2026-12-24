@@ -58,8 +58,12 @@ jobs:
       - name: Deploy only the API app
         run: |
           az webapp deploy --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
-            --name "${{ vars.AZURE_API_APP }}" --src-path api.zip --type zip --track-status false
+            --name "${{ vars.AZURE_API_APP }}" --src-path api.zip --type zip --track-status true
       - name: Verify API readiness
         run: |
           curl --fail --retry 20 --retry-all-errors --retry-delay 15 \
             "https://${{ vars.AZURE_API_APP }}.azurewebsites.net/api/health"
+          curl --fail --retry 20 --retry-all-errors --retry-delay 15 \
+            --header "Content-Type: application/json" \
+            --data '{"email":"ci-${{ github.run_id }}-${{ github.run_attempt }}@example.com"}' \
+            "https://${{ vars.AZURE_API_APP }}.azurewebsites.net/api/auth/request"

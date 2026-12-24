@@ -80,6 +80,7 @@ def sql_server_queries(setup):
     def validate(connection, statement, multiparams, params, execution_options):
         sql = str(statement.compile(dialect=mssql.dialect()))
         assert not re.search(r"\bIS (?:0|1)\b", sql), sql
+        assert not re.search(r"(?:SELECT|,)\s+EXISTS\s*\(", sql), sql
 
     event.listen(engine, "before_execute", validate)
     yield
