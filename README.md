@@ -1,5 +1,162 @@
 # Visitors App
 
+## Architecture diagrams
+
+### Solution architecture
+
+![Visitors App solution architecture: devices, shared B1 plan, UI, FastAPI, SQL, email, independent CI/CD and optional future AI](<docs/Visitors App - Solution Architecture.png>)
+
+The blue Phase 1 paths connect staff and visitor devices to the UI, API, email
+service and database. The purple dashed paths describe an **optional future
+Phase 2**, not deployed functionality. Two independently deployed Web Apps share
+one B1 plan. [Read the solution walkthrough](#solution-architecture-walkthrough).
+
+### Data model and user flow
+
+![Visitors App data model and user flow: staff, site assignments, schedules, registered visitors, visits, OTP and role-specific screens](<docs/Visitors App - Data Model and User Flow.png>)
+
+The upper half explains registration, site ownership and transactional attendance;
+the lower half follows staff sign-in, site selection, visitor maintenance, kiosk
+check-in and reports. [Read the data and flow walkthrough](#data-and-flow-walkthrough).
+
+### Phase 2: Agentic AI and security
+
+![Future Visitors App agentic AI architecture: Copilot Studio, Agent 365, Entra ID, MCP and AI gateway, Foundry, approvals and security operations](<docs/Visitors App - Phase 2 Agentic AI and Security.png>)
+
+This is a **future design only**: governed agents call narrowly scoped API tools,
+not the database, with human approval for writes and centralized monitoring.
+[Read the Phase 2 walkthrough](#phase-2-walkthrough).
+
+**Diagram scope:** these supplied design snapshots are preserved unmodified.
+Some labels are conceptual or recommended, rather than a statement of the current
+implementation: staff authentication uses **OTP plus server-side session cookies,
+not JWT**; the deployed email integration reuses **Azure Communication Services**
+because no SendGrid service was found; SQL uses **managed identity**, not a stored
+SQL password. Key Vault, Application Insights and the Phase 2 services shown are
+recommendations/designs, not provisioned features. The SQL networking deployment
+blocker is documented [below](#azure-infrastructure).
+
+An accelerator for registering visitors and tracking daily visits at community
+sites. **This is not a Microsoft product. Microsoft is not responsible for
+supporting it; customers must clone, review, secure, and maintain their own
+implementation.** See [Disclaimer](DISCLAIMER.md) and [MIT License](LICENSE).
+
+## Table of contents
+
+- [Architecture and components](#architecture-and-components)
+  - [Solution architecture walkthrough](#solution-architecture-walkthrough)
+  - [Data and flow walkthrough](#data-and-flow-walkthrough)
+  - [Phase 2 walkthrough](#phase-2-walkthrough)
+- [Roles and access](#roles-and-access)
+- [User journeys](#user-journeys)
+- [Data model](#data-model)
+- [Check-in rules](#check-in-rules)
+- [Authentication and email](#authentication-and-email)
+- [Reporting](#reporting)
+- [California demo data](#california-demo-data)
+- [Local development](#local-development)
+- [Configuration](#configuration)
+- [Azure infrastructure](#azure-infrastructure)
+- [Independent deployment workflows](#independent-deployment-workflows)
+- [Initial deployment and permissions](#initial-deployment-and-permissions)
+- [Tests and validation](#tests-and-validation)
+- [Operations and customer responsibilities](#operations-and-customer-responsibilities)
+- [License and disclaimer](#license-and-disclaimer)
+- [Microsoft Learn references](#microsoft-learn-references)
+
+## Architecture and components
+
+### Solution architecture walkthrough
+
+Read the solution diagram from left to right:
+
+1. **People and devices:** admins manage every site; managers work only with
+   assigned sites. Desktop, tablet/iPad and phone layouts use the same responsive
+   Ionic/Angular application. Visitors use an already activated kiosk and do not
+   authenticate.
+2. **UI-to-API boundary:** the production Node server serves the built SPA and
+   proxies `/api` to FastAPI over HTTPS. Browsers stay on the UI origin. The
+   diagram's JWT label describes an earlier concept; implemented staff sessions
+   use a secure HttpOnly cookie, with only its digest stored in SQL.
+3. **Password-free staff sign-in:** the API sends a short-lived OTP through
+   configured SendGrid or ACS, verifies the code, and creates the staff session.
+   Provider credentials/identities stay server-side. Visitors never receive OTPs.
+4. **Persistence:** only the API connects to Azure SQL. It validates roles and
+   site assignments before CRUD, kiosk operations and reports. The API's managed
+   identity receives database reader/writer permissions, not migration privileges.
+5. **Security and operations:** managed identity is implemented. Key Vault,
+   Application Insights, alerting and broader threat protection shown in the
+   diagram are recommended operational additions; application logging alone does
+   not implement those services.
+6. **Independent delivery:** path-filtered UI, API and DB workflows deploy their
+   own artifacts using separate GitHub OIDC identities. Shared compute does not
+   mean shared deployment content. Apply compatible schema additions before an API
+   release that requires them.
+
+The dashed AI branch attaches to the API without replacing the core app. No
+Copilot Studio, Agent 365, APIM/MCP or Foundry dependency is needed for Phase 1.
+
+### Data and flow walkthrough
+
+The data diagram separates **staff identity**, **site administration**,
+**registration**, and **visit transactions**:
+
+- System admins and managers are represented by one normalized `staff` table and
+  SQL persona views. `sites_managers` is the many-to-many assignment boundary.
+- Sites hold addresses/time zones and weekly schedules. Archive flags remove
+  sites from active selection while keeping real attendance history.
+- Each implemented site owns an `events` registration container. Registered
+  visitors reference that event, rather than directly referencing a site as the
+  simplified diagram suggests.
+- A `checkin_sessions` row represents one local site/day. Visits reference both
+  the visitor and the session; their unique pair enforces one check-in per daily
+  session, including concurrent requests.
+- OTP digests and staff session digests are supporting authentication data; the
+  diagram does not depict every implementation table or demo marker.
+
+The screen flow is: **sign in → role-specific workspace → pick an authorized site
+→ maintain visitors or activate check-in → kiosk/reporting**. Admins additionally
+create sites, configure schedules, assign managers and maintain staff. Excel
+import and manual registration both persist through the API. Opening a kiosk
+logs staff out before the shared device is handed to visitors; each success resets
+the search after one second while updating the visit counter. Historical reports
+apply the same role/site boundary, including archived history.
+
+The detailed [data model](#data-model) below is the source of truth for actual
+table names and constraints; the supplied image is a conceptual overview.
+
+### Phase 2 walkthrough
+
+**Not implemented or deployed.** The third diagram proposes three workflows:
+a daily attendance digest, no-show follow-up drafts, and roster intake from Excel
+with manager approval. It also proposes a conversational Visitor Ops agent.
+
+| Diagram step | Proposed behavior |
+|---|---|
+| 1 | A manager asks an agent in Teams/Microsoft 365 Copilot, or a schedule/event starts an agent flow. |
+| 2 | The agent has a distinct Entra agent identity and is registered/governed through Agent 365. |
+| 3 | The agent invokes selected Visitors API operations exposed as MCP tools through API Management. Delegated calls need an explicitly designed on-behalf-of identity flow. |
+| 4 | The gateway validates token issuer/audience and applies tool access, quotas, rate limits and logging before forwarding. |
+| 5 | FastAPI rechecks the caller's application role and site assignments; the agent cannot choose another manager's site or bypass authorization. SQL remains the system of record. |
+| 6 | Model calls go through an AI gateway to Foundry, with model routing, token limits and appropriate content-safety controls. |
+| 7 | A manager reviews/approves roster or other writes before a narrowly scoped API operation commits them. |
+| 8 | Correlated gateway, agent and API telemetry flows to Application Insights/Log Analytics; Defender and optional Sentinel provide configured threat detection. |
+
+The proposed tool names (`list_sites`, `get_schedule`, `search_visitors`,
+`attendance_summary`, `register_visitors`) are **design examples**, not current
+MCP endpoints. Read operations should be least privilege. Write approvals must be
+verified by the server, not inferred from a model saying approval occurred.
+Agents must never receive database credentials or execute arbitrary SQL.
+
+This extension would require new OAuth/delegated-identity support in the API,
+tool allowlists, an approval/audit model, privacy and prompt-injection protections,
+and resource/licensing validation. Current OTP browser cookies are not an
+on-behalf-of OAuth implementation. Likewise, site filtering is enforced in the
+application today; the images do not imply that SQL row-level-security policies
+or every pictured security service have been configured.
+
+### Implemented runtime
+
 ```mermaid
 flowchart LR
     Staff["System admin / Site manager"] --> UI
@@ -22,32 +179,6 @@ flowchart LR
     APICD -->|"OIDC / API ZIP only"| API
     DBCD -->|"OIDC / ordered migrations only"| SQL
 ```
-
-An accelerator for registering visitors and tracking daily visits at community
-sites. **This is not a Microsoft product. Microsoft is not responsible for
-supporting it; customers must clone, review, secure, and maintain their own
-implementation.** See [Disclaimer](DISCLAIMER.md) and [MIT License](LICENSE).
-
-## Table of contents
-
-- [Architecture and components](#architecture-and-components)
-- [Roles and access](#roles-and-access)
-- [User journeys](#user-journeys)
-- [Data model](#data-model)
-- [Check-in rules](#check-in-rules)
-- [Authentication and email](#authentication-and-email)
-- [Reporting](#reporting)
-- [California demo data](#california-demo-data)
-- [Local development](#local-development)
-- [Configuration](#configuration)
-- [Azure infrastructure](#azure-infrastructure)
-- [Independent deployment workflows](#independent-deployment-workflows)
-- [Initial deployment and permissions](#initial-deployment-and-permissions)
-- [Tests and validation](#tests-and-validation)
-- [Operations and customer responsibilities](#operations-and-customer-responsibilities)
-- [License and disclaimer](#license-and-disclaimer)
-
-## Architecture and components
 
 | Component | Location | Responsibility |
 |---|---|---|
@@ -78,6 +209,7 @@ deployments are separate apps on the same plan, avoiding ZIP deployment overwrit
 | Activate / close daily check-in | All active sites | Assigned active sites only | No |
 | Search/check in through an active kiosk | Yes | Yes | No login required |
 | Historical reports | All sites, including archived sites | Assigned sites only | No |
+| Load/clear synthetic demo bundle | Yes | No | No |
 
 Authorization is enforced by the API, not only by hidden UI controls. Inactive
 accounts lose access immediately. Admins cannot deactivate or demote their own
@@ -191,6 +323,93 @@ Archived sites/visitors remain in history. Browser timestamps display in the
 browser's local time zone. UI pagination and CSV export operate on the returned
 detail rows; they do not bypass the server's role scope.
 
+## California demo data
+
+The repository includes **10 sourced California food-service sites, 400 fictional
+registered visitors (40 per site), 514 closed daily sessions and 11,484 synthetic
+visits** in [backend/sample_data](backend/sample_data/). No attendance or visitor
+identity represents a real person or an organization's actual performance.
+Organization names, addresses and selected weekly service intervals come from
+public sources checked December 24, 2026.
+
+### Bundle and sources
+
+| File | Purpose |
+|---|---|
+| [official_sites.json](backend/sample_data/official_sites.json) | Site details, service windows, source URLs, known closures and provenance notes |
+| [dataset.json](backend/sample_data/dataset.json) | Complete API-loadable JSON bundle |
+| [sites.csv](backend/sample_data/sites.csv) | Sites and provenance |
+| [schedules.csv](backend/sample_data/schedules.csv) | Weekly local-time schedules, Monday=0 through Sunday=6 |
+| [registered_visitors.csv](backend/sample_data/registered_visitors.csv) | Fictional names, no personal emails |
+| [sessions.csv](backend/sample_data/sessions.csv) | Historical daily site sessions |
+| [visits.csv](backend/sample_data/visits.csv) | UTC attendance transactions |
+| [generate.py](backend/sample_data/generate.py) | Reproducible offline generator, no database writes |
+
+| Site | City | Selected service interval | Public source |
+|---|---|---|---|
+| St. Anthony's Dining Room | San Francisco | Weekday dine-in lunch, 10:00–13:30 | [Operator](https://www.stanthonysf.org/services/dining-room/) · [Directory](https://www.sfserviceguide.org/services/305) |
+| St. Francis Catholic Kitchen | Santa Cruz | Weekday lunch, 12:00–13:00 | [Operator](https://stfrancissoupkitchen.org/soup-kitchen/) |
+| Loaves & Fishes Dining Room | Sacramento | Weekdays 11:30–13:00; weekends 11:00–12:30 | [Resource directory](https://www.icarol.info/ResourceView2.aspx?org=2264&agencynum=4092936) |
+| Father Joe's Villages Franklin Antonio Public Lunch | San Diego | Monday–Saturday 11:00–12:30; Sunday 09:30–11:30 | [Operator](https://my.neighbor.org/get-help/) |
+| St. Vincent de Paul Dining Room | Oakland | Tuesday–Saturday lunch, 10:45–12:45 | [City directory](https://www.oaklandca.gov/Community/Food-Services/Food-Distribution-in-Oakland) · [Operator](https://www.svdp-alameda.org/resources.html) |
+| SLO Food Bank Pantry | San Luis Obispo | Monday/Wednesday/Friday 12:00–17:00 | [Operator](https://www.slofoodbank.org/en/food-locator/) · [Address](https://www.slofoodbank.org/en/contact/) |
+| Immanuel Presbyterian Church Food Pantry | Los Angeles | Wednesday/Friday 09:00–12:00 | [Operator](https://www.immanuelpres.org/food-pantry-services) |
+| Catholic Charities Christ the King Community Market | San Jose | Friday 16:00–17:30 | [Operator](https://www.ccscc.org/free-food-distribution) |
+| Good News Rescue Mission Dining Hall | Redding | Friday grocery giveaway, 08:00–10:00 | [Operator](https://gnrm.org/services/food-services/) · [Address](https://www.icarol.info/ResourceView2.aspx?org=2273&agencynum=7155978) |
+| The Salvation Army Bakersfield Food Pantry | Bakersfield | Monday–Thursday 13:00–16:00 | [Resource directory](https://www.icarol.info/ResourceView2.aspx?org=2285&agencynum=5643210) |
+
+These are selected food-service windows, not a complete shelter-intake or
+operating-hours directory. St. Anthony's weekend hours are deliberately omitted
+because the sources distinguish daily service from weekday dine-in hours. Known
+published SLO and Catholic Charities holiday closures are excluded. Other holiday
+exceptions, eligibility rules, supply shortages and monthly household limits are
+not simulated. Confirm hours directly before using this information operationally.
+
+### Load, report and clear
+
+1. Apply [migration 002](db/migrations/002_demo_dataset.sql) and deploy the updated
+   API/UI. The API requires schema version **2**; local SQLite initialization adds
+   the marker/index to an existing development database without resetting data.
+2. Sign in as a system administrator and select **Load demo data** on the workspace.
+   The dashboard shows available/loaded counts and the UTC report date range.
+   Loading is explicit, never automatic on startup or deployment.
+3. Open Reports and filter **September 25–December 24, 2026 UTC** to include all
+   11,484 synthetic visits. The 90 local service days span September 25–December
+   23; late California activity can fall on the following UTC day.
+4. Use **Clear demo data** and confirm the destructive-action warning when done.
+
+The endpoints are admin-only `GET /api/demo`, `POST /api/demo/load`, and
+`POST /api/demo/clear` with `{"confirmation":"CLEAR DEMO DATA"}`. A duplicate load
+returns 409 until the existing bundle is cleared. Seeded sessions are closed and
+get random kiosk tokens on import. Demo sites have badges; reports and CSV exports
+identify included demo data without changing existing authorization boundaries.
+Managers never request demo endpoints.
+
+Every exported row carries `demo_dataset=ca-food-demo-v1`; loaded sites persist
+that marker and use a `[DEMO CA]` prefix. Visitor names start `[DEMO]`. Clear
+permanently removes **only tagged sites and their related schedules, assignments,
+events, visitors, sessions and visits**. Untagged records (even similarly named
+sites) and all staff accounts are retained. Renaming/archiving a tagged site does
+not evade cleanup. New visitors/visits added to a tagged demo site will also be
+deleted: never mix production data into demo sites.
+
+Totals/charts cover all visits; the detailed table/export remains capped at 1,000
+rows. Generated attendance varies by site, weekday and date, stays within selected
+local service intervals, and never repeats a visitor within a daily session.
+
+### Regenerate the sample files
+
+From the repository root:
+
+```powershell
+.\.venv\Scripts\python.exe backend\sample_data\generate.py --as-of 2026-12-24
+```
+
+Omit `--as-of` to use the previous 90 local days relative to today. The random seed
+is fixed; the same source file and reference date produce the same attendance.
+Review source freshness/closures before regenerating. This overwrites JSON/CSV
+files only; clear and reload explicitly to replace database demo records.
+
 ## Local development
 
 Prerequisites: Python 3.13 and Node 24 LTS (or compatible Node 22.12+). Node 26
@@ -298,7 +517,7 @@ concurrency group and GitHub environment and uses a separate OIDC application:
 
 UI builds production Angular, validates the Node server, and deploys only its
 compiled static files/server. API runs Ruff and pytest, then deploys only API
-source, dependencies and startup script. DB installs the SQL driver, temporarily
+source, dependencies, startup script and the demo sample bundle. DB installs the SQL driver, temporarily
 allows its runner IP, runs transactional checksum-validated SQL migrations, and
 removes the temporary firewall rule even on failure.
 
@@ -348,6 +567,10 @@ their respective Web App only. The DB identity has a custom SQL firewall role
 scoped to the SQL server plus contained `db_datareader`, `db_datawriter`, and
 `db_ddladmin` access. The API has reader/writer access but no DDL rights.
 
+The bootstrap reads GitHub's actual OIDC subject prefix, including immutable
+repository IDs when enabled, rather than assuming a legacy `repo:owner/name`
+subject. Each federated credential binds to its own deployment environment.
+
 Add appropriate environment approval rules in GitHub before treating the
 accelerator as production. Applied migration files are immutable: add a new
 numbered SQL file instead of changing an already-applied file.
@@ -367,13 +590,25 @@ Backend tests cover role/site scoping, no-auth kiosk check-in, duplicate prevent
 and later-day return visits, closure/token rotation, schedules, Excel import
 validation/atomicity, soft-delete history, OTP expiry/attempts/single-use cookies,
 inactive accounts, and cross-origin rejection. In-memory SQLite tests are fast
-behavior tests; run real Azure SQL migrations and a deployed smoke test before
+behavior tests. Demo tests cover load/clear preservation, admin-only access,
+duplicate loads, complete UTC reporting totals, source hours and attendance
+uniqueness. Run real Azure SQL migrations and a deployed smoke test before
 release to verify driver/authentication/dialect differences.
 
 Node tests cover the static server, SPA fallback, fixed-origin HTTPS proxy/cookie
-forwarding, invalid configuration, and missing build handling. Browser validation
+forwarding, invalid configuration, missing build handling, manager exclusion,
+admin demo actions, confirmation/cancellation and visible failures. Browser validation
 should exercise sign-in → site → visitor → kiosk → report at mobile/tablet/desktop
 sizes. Check `/api/health` on the API and UI proxy after deployment.
+
+The UI is an Angular/Ionic standalone application; its production output is
+`dist\browser`. The Node server requires no runtime `node_modules`. Deploy that
+output together with the server and package manifests. Its proxy preserves Origin,
+host-only cookies and Set-Cookie, and allows 60 seconds of upstream inactivity for
+email delivery. Safe error codes are logged without URLs or tokens; normal client
+disconnects are ignored. Use `localhost`, not a LAN IP, during local testing so
+Origin matches. API calls include credentials, display API/connection failures,
+and never persist staff credentials or authentication tokens in frontend storage.
 
 ## Operations and customer responsibilities
 
@@ -404,3 +639,26 @@ their implementation. See the full [Disclaimer](DISCLAIMER.md).
 Contributor: Michael Yaacoub | Sr Solution Engineer |
 [LinkedIn](https://www.linkedin.com/in/michael-yaacoub-7a46436/) |
 [GitHub](https://github.com/csdmichael/VisitorsApp).
+
+## Microsoft Learn references
+
+These official references explain the Azure components in the diagrams.
+**Future/recommended** entries are learning resources, not a claim that the
+accelerator provisions or implements those services.
+
+| Area | Microsoft Learn | Relevance |
+|---|---|---|
+| Python/FastAPI hosting | [Deploy a Python web app to App Service](https://learn.microsoft.com/en-us/azure/app-service/quickstart-python) | Phase 1 API hosting and deployment |
+| CI/CD | [Deploy with GitHub Actions](https://learn.microsoft.com/en-us/azure/app-service/deploy-github-actions) | Independent UI/API workflows and Azure federation |
+| Managed identity | [App Service managed identities](https://learn.microsoft.com/en-us/azure/app-service/overview-managed-identity) | Passwordless API access to SQL/ACS |
+| SQL authentication | [Microsoft Entra authentication for Azure SQL](https://learn.microsoft.com/en-us/azure/azure-sql/database/authentication-aad-overview?view=azuresql) | Token-based database connections and contained users |
+| OTP delivery | [Send email with Azure Communication Services](https://learn.microsoft.com/en-us/azure/communication-services/quickstarts/email/send-email) | Existing ACS email integration |
+| Secrets | [Azure Key Vault overview](https://learn.microsoft.com/en-us/azure/key-vault/general/overview) | Recommended protected secret/certificate management |
+| Observability | [Application Insights overview](https://learn.microsoft.com/en-us/azure/azure-monitor/app/app-insights-overview) | Recommended correlated application/agent telemetry |
+| Threat protection | [Defender for Cloud overview](https://learn.microsoft.com/en-us/azure/defender-for-cloud/defender-for-cloud-introduction) | Recommended cloud posture/workload protection |
+| Agents | [Microsoft Copilot Studio overview](https://learn.microsoft.com/en-us/microsoft-copilot-studio/fundamentals-what-is-copilot-studio) | Future conversational agents and agent flows |
+| Agent governance | [Microsoft Agent 365 documentation](https://learn.microsoft.com/en-us/microsoft-agent-365/) | Future agent management, governance and observability |
+| API tools/MCP | [Expose REST APIs as MCP servers](https://learn.microsoft.com/en-us/azure/api-management/export-rest-mcp-server) | Future selective exposure of Visitors API operations |
+| AI traffic governance | [AI Gateway overview](https://learn.microsoft.com/en-us/azure/ai-gateway/overview) | Future model traffic, quotas and governance |
+| Models/agents | [What is Microsoft Foundry?](https://learn.microsoft.com/en-us/azure/foundry/what-is-foundry) | Future managed models and agent services |
+| Content safety | [Azure AI Content Safety overview](https://learn.microsoft.com/en-us/azure/ai-services/content-safety/overview) | Future content-risk detection; not a substitute for authorization/privacy controls |.
