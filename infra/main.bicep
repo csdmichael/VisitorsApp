@@ -28,7 +28,7 @@ resource sql 'Microsoft.Sql/servers@2023-08-01' = {
   location: sqlLocation
   properties: {
     minimalTlsVersion: '1.2'
-    publicNetworkAccess: 'Enabled'
+    publicNetworkAccess: 'Disabled'
     administrators: {
       administratorType: 'ActiveDirectory'
       principalType: 'User'
@@ -68,6 +68,7 @@ resource api 'Microsoft.Web/sites@2023-12-01' = {
       linuxFxVersion: 'PYTHON|3.13'
       appCommandLine: 'bash startup.sh'
       alwaysOn: true
+      vnetRouteAllEnabled: false
       ftpsState: 'Disabled'
       minTlsVersion: '1.2'
       appSettings: [

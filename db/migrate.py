@@ -10,10 +10,12 @@ import pyodbc
 from azure.identity import DefaultAzureCredential
 
 
-def connect():
+def connect(access_token: str | None = None):
     server = os.environ["SQL_SERVER"]
     database = os.environ.get("SQL_DATABASE", "visitors")
-    token = DefaultAzureCredential().get_token("https://database.windows.net/.default").token.encode("utf-16-le")
+    if access_token is None:
+        access_token = DefaultAzureCredential().get_token("https://database.windows.net/.default").token
+    token = access_token.encode("utf-16-le")
     return pyodbc.connect(
         f"Driver={{ODBC Driver 18 for SQL Server}};Server=tcp:{server},1433;Database={database};"
         "Encrypt=yes;TrustServerCertificate=no;Connection Timeout=30;",
@@ -22,8 +24,8 @@ def connect():
     )
 
 
-def migrate():
-    with connect() as connection:
+def migrate(access_token: str | None = None):
+    with connect(access_token) as connection:
         cursor = connection.cursor()
         cursor.execute("""
             DECLARE @result int;

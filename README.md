@@ -168,7 +168,7 @@ flowchart LR
             API["API Web App<br/>Python + FastAPI"]
         end
         UI -->|"/api: same-origin cookies"| API
-        API -->|"Managed identity + encrypted SQL"| SQL["Azure SQL<br/>Sites, staff, visitors, sessions, visits"]
+        API -->|"VNet integration + private endpoint<br/>Managed identity + encrypted SQL"| SQL["Azure SQL<br/>Public network disabled"]
         API -->|"Email OTP"| Email["Existing Azure Communication Services<br/>SendGrid supported when configured"]
     end
     subgraph GitHub["GitHub Actions: independent paths and identities"]
@@ -178,7 +178,8 @@ flowchart LR
     end
     UICD -->|"OIDC / UI ZIP only"| UI
     APICD -->|"OIDC / API ZIP only"| API
-    DBCD -->|"OIDC / ordered migrations only"| SQL
+    DBCD -->|"OIDC / ARM Run Command"| Runner["Private migration VM<br/>Managed identity<br/>Deallocated after execution"]
+    Runner -->|"Private endpoint / ordered migrations only"| SQL
 ```
 
 | Component | Location | Responsibility |
@@ -190,8 +191,10 @@ flowchart LR
 | SQL database migrations | [db](db/) | Independently versioned Azure SQL schema, seed admin, migration lock and checksums |
 | Demo bundle | [sample_data](backend/sample_data/) | Ten sourced California food-service sites and clearly marked synthetic visitors/attendance; explicit admin load/clear |
 | Bicep infrastructure | [infra/main.bicep](infra/main.bicep) | Dedicated B1 plan, separate UI/API Web Apps, SQL server/database, email identity role |
+| Private SQL connectivity | [private-network.bicep](infra/private-network.bicep) | Isolated VNet, SQL private endpoint/DNS, migration VM with no public inbound |
+| Private migration executor | [deploy.py](db/deploy.py) | Start runner, execute checked-out migrations via ARM, delete execution payload and deallocate |
 | Identity bootstrap | [configure-ci.ps1](infra/configure-ci.ps1) | Separate GitHub OIDC identities, environment variables and narrowly scoped cloud permissions |
-| SQL identity grants | [grant_access.py](infra/grant_access.py) | Contained users for the API and database migration identity |
+| SQL identity grants | [grant_access.py](infra/grant_access.py) | Contained users for the API and private runner managed identities |
 | GitHub deployment automation | [.github/workflows](.github/workflows/) | Three independent deployments; no publish-profile passwords |
 
 The UI has compact desktop, tablet/iPad, and mobile layouts, accessible form labels,
@@ -204,13 +207,12 @@ deployments are separate apps on the same plan, avoiding ZIP deployment overwrit
 - **User interface:** [https://visitors-myaacoub-ui.azurewebsites.net](https://visitors-myaacoub-ui.azurewebsites.net)
 - **API Swagger UI:** [https://visitors-myaacoub-api.azurewebsites.net/docs](https://visitors-myaacoub-api.azurewebsites.net/docs)
 
-The UI deployment completed successfully. The API hostname is provisioned, but
-the API deployment is still in progress and the database migration is blocked:
-Azure SQL public networking is disabled and firewall changes are denied. As a
-result, the Swagger page and live UI operations may remain unavailable until the
-API is deployed, database schema migration 002 is applied, and approved SQL
-connectivity and identity grants are in place. See [Azure infrastructure](#azure-infrastructure)
-for the current blocker; these URLs do not imply end-to-end readiness.
+The API connects to Azure SQL through private connectivity; SQL public access
+remains disabled. Check live database readiness through
+[the API health endpoint](https://visitors-myaacoub-api.azurewebsites.net/api/health)
+or [the UI proxy health endpoint](https://visitors-myaacoub-ui.azurewebsites.net/api/health).
+Email sign-in requires an active staff account and delivery from the configured
+verified ACS sender.
 
 ## Roles and access
 
@@ -481,20 +483,35 @@ npm start
 | `TESTING` | API tests only | Skips delivery; never a production setting |
 
 The API uses `DefaultAzureCredential` for Azure SQL and ACS. In Azure it uses the
-API Web App's system-assigned identity. For local scripts and DB Actions it uses
-the Azure CLI login (interactive or federated). SQL connections require ODBC Driver
+API Web App's system-assigned identity. For local scripts it uses
+the Azure CLI login. DB Actions use their federated identity only to operate the
+private migration VM; SQL connections on that VM use its managed identity.
+SQL connections require ODBC Driver
 18 and encryption. The API startup script installs the driver if absent.
 
 ## Azure infrastructure
 
-**Deployment caveat:** infrastructure provisioning succeeded, but this
-subscription's SQL server remains `publicNetworkAccess=Disabled` after ARM/CLI
-updates. Firewall creation returns `DenyPublicEndpointEnabled`; initial migrations,
-database identity grants, live API startup and OTP delivery cannot be verified
-until approved SQL networking is available. Do not interpret a successful code
-upload or UI page load as a working end-to-end Azure deployment. Remediate the
-subscription/network restriction or provision approved private connectivity and
-a migration runner on that network; do not relax organizational policies.
+SQL public access is deliberately disabled. The API integrates with an isolated
+VNet, and private DNS resolves the normal SQL hostname to the private endpoint
+(`10.196.1.4` in this deployment). SQL connections still validate TLS using the
+normal hostname, not an IP address or the `privatelink` alias.
+The network template explicitly configures SQL's Proxy connection policy
+(Default is not recommended for private endpoints), using TCP 1433. This simpler
+network path trades some throughput/latency for a single SQL port; consider
+Redirect with its required private port range for larger workloads.
+
+GitHub-hosted runners cannot reach this private address. The DB workflow instead
+uses Azure ARM to operate a dedicated VM on the VNet. Its NSG denies inbound
+traffic, including SSH, except TCP replies from the SQL private endpoint's port
+1433 to the runner subnet's ephemeral ports. The allow rule uses the allocated
+private endpoint IP (`sqlPrivateEndpointIp`); verify the NIC address when
+recreating the endpoint. It does not allow arbitrary VNet clients.
+A Standard public IP provides explicit outbound
+connectivity for package installation and the Azure VM agent only; it does not
+expose a migration service. The executor waits for command deletion before VM
+deallocation and confirms deallocation, including after failed migrations.
+It waits for Azure's VM start operation to complete and checks private TCP
+readiness for up to five minutes before running SQL; failures remain explicit.
 
 The target subscription is `cf824570-a8ba-497a-a184-0a52f1830aa9`, resource group
 `m365-myaacoub`.
@@ -503,9 +520,13 @@ The target subscription is `cf824570-a8ba-497a-a184-0a52f1830aa9`, resource grou
 |---|---|---|
 | Linux App Service plan | `visitors-myaacoub-plan` | New B1, one worker, West US 2 |
 | UI Web App | `visitors-myaacoub-ui` | Node 24 LTS; compiled SPA plus built-in Node proxy |
-| API Web App | `visitors-myaacoub-api` | Python 3.13; explicit FastAPI startup; managed identity |
+| API Web App | `visitors-myaacoub-api` | Python 3.13; one FastAPI worker on the shared B1 plan; managed identity |
 | SQL server | `visitors-myaacoub-sql-west3` | West US 3; Entra-only authentication, TLS 1.2 |
 | SQL database | `visitors` | Basic 2 GB; local backup redundancy |
+| Isolated VNet | `visitors-myaacoub-vnet` | West US 2; `10.196.0.0/16`; delegated API, private endpoint and runner subnets |
+| SQL private endpoint | `visitors-myaacoub-sql-private` | Approved; private SQL connection across regions |
+| Private DNS | `privatelink.database.windows.net` | Linked to the isolated VNet |
+| Migration VM | `visitors-myaacoub-db-runner` | Ubuntu 24.04; Standard_D2as_v7; managed identity; no public inbound; deallocated between executions |
 | Email | Existing `secmon-acs` and `secmon-email` | Reused rather than provisioning another email service |
 
 West US 2 and East US 2 rejected new SQL servers during provisioning; West US 3
@@ -531,9 +552,12 @@ concurrency group and GitHub environment and uses a separate OIDC application:
 
 UI builds production Angular, validates the Node server, and deploys only its
 compiled static files/server. API runs Ruff and pytest, then deploys only API
-source, dependencies, startup script and the demo sample bundle. DB installs the SQL driver, temporarily
-allows its runner IP, runs transactional checksum-validated SQL migrations, and
-removes the temporary firewall rule even on failure.
+source, dependencies, startup script and the demo sample bundle. DB sends only the
+checked-out migration bundle to a dedicated private-network VM through Azure ARM
+Run Command. The VM installs its SQL driver/dependencies, uses managed identity,
+runs transactional checksum-validated migrations, deletes the execution payload,
+and is deallocated afterward, including on migration failure. No SQL firewall
+changes or permanent GitHub runner registration are required.
 
 There are no cross-workflow deployment dependencies. **Apply an additive DB
 migration before deploying an API that requires it.** The API does not migrate the
@@ -555,31 +579,67 @@ az deployment group create -g m365-myaacoub --template-file infra\main.bicep `
   sqlAdminName="<Entra admin UPN>" emailFrom="<verified email sender>"
 ```
 
-Before SQL scripts can run, permit the administrator's outbound IP and the API's
-outbound IP addresses on the SQL firewall. Do not enable broad "all Azure services"
-access. Verify the subscription permits the chosen SQL network configuration.
-
-As the configured Entra SQL administrator:
+Next provision private connectivity using [private-network.bicep](infra/private-network.bicep).
+Review the fixed address ranges for conflicts before deploying into another
+environment. Generate an SSH public key outside the repository first; the VM
+requires a key but its NSG does not allow SSH. Never commit the private key.
 
 ```powershell
-$env:SQL_SERVER = "visitors-myaacoub-sql-west3.database.windows.net"
-$env:SQL_DATABASE = "visitors"
-.\.venv\Scripts\python.exe db\migrate.py
-.\.venv\Scripts\python.exe -m infra.grant_access `
-  --name visitors-myaacoub-api --principal-id "<API managed identity object ID>"
-.\infra\configure-ci.ps1
-.\.venv\Scripts\python.exe -m infra.grant_access `
-  --name visitors-myaacoub-db-github --principal-id "<DB GitHub identity object ID>" --migrations
+az deployment group what-if -g m365-myaacoub --template-file infra\private-network.bicep `
+  --parameters prefix=visitors-myaacoub sqlServerName=visitors-myaacoub-sql-west3 `
+  sshPublicKey="$(Get-Content "$env:USERPROFILE\.ssh\visitors-db-runner.pub" -Raw)"
+az deployment group create -g m365-myaacoub --template-file infra\private-network.bicep `
+  --parameters prefix=visitors-myaacoub sqlServerName=visitors-myaacoub-sql-west3 `
+  sshPublicKey="$(Get-Content "$env:USERPROFILE\.ssh\visitors-db-runner.pub" -Raw)"
+az webapp config set -g m365-myaacoub -n visitors-myaacoub-api --vnet-route-all-enabled false
 ```
+
+The template includes API VNet integration, so it is repeatable without manual
+portal changes. Do not add SQL public firewall exceptions or enable broad
+"all Azure services" access.
+Keep API Route All disabled so only private traffic uses the VNet; ACS and
+package downloads use App Service's normal internet egress.
+
+As the configured Entra SQL administrator, perform the **one-time** protected
+bootstrap from the repository root:
+
+```powershell
+$apiObjectId = az webapp identity show -g m365-myaacoub -n visitors-myaacoub-api --query principalId -o tsv
+$runnerObjectId = az vm show -g m365-myaacoub -n visitors-myaacoub-db-runner --query identity.principalId -o tsv
+$apiClientId = az ad sp show --id $apiObjectId --query appId -o tsv
+$runnerClientId = az ad sp show --id $runnerObjectId --query appId -o tsv
+.\.venv\Scripts\python.exe db\deploy.py `
+  --subscription cf824570-a8ba-497a-a184-0a52f1830aa9 --bootstrap `
+  --api-client-id $apiClientId --runner-client-id $runnerClientId
+.\infra\configure-ci.ps1
+az webapp restart -g m365-myaacoub -n visitors-myaacoub-api
+```
+
+Subsequent deployments use the independent DB workflow or `db\deploy.py` without
+`--bootstrap`. They use the VM managed identity, not the administrator token.
+Contained SQL service-principal SIDs use **client/application IDs**, not the
+object IDs used for Azure RBAC. Existing mismatched SIDs cause an explicit error.
+For app-owned identity users only, the administrator can rerun bootstrap with
+`--repair-identity-sids`; it refuses to replace users that own database objects
+and recreates the contained identities and intended roles without changing app data.
+Do not run a local migration simultaneously with the DB workflow on the same VM.
+If initial provisioning/bootstrap is interrupted, deallocate the runner explicitly
+to stop compute charges.
 
 The bootstrap script creates the GitHub environments and variables:
 `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`,
 `AZURE_RESOURCE_GROUP`, `AZURE_UI_APP`, `AZURE_API_APP`, `AZURE_SQL_SERVER_NAME`,
-`AZURE_SQL_SERVER`. It requires Azure app-registration/RBAC rights and GitHub
+`AZURE_SQL_SERVER`, `AZURE_DB_RUNNER`. It requires Azure app-registration/RBAC rights and GitHub
 repository administration. UI/API identities have Website Contributor scoped to
-their respective Web App only. The DB identity has a custom SQL firewall role
-scoped to the SQL server plus contained `db_datareader`, `db_datawriter`, and
-`db_ddladmin` access. The API has reader/writer access but no DDL rights.
+their respective Web App only. The DB GitHub identity has a custom
+**Private Migration Operator** role scoped only to the migration VM:
+read/start/deallocate and managed Run Command read/write/delete. It has no SQL
+firewall privileges. The VM's managed identity has contained `db_datareader`,
+`db_datawriter`, and `db_ddladmin` access. The API's managed identity has
+reader/writer access but no DDL rights. The one-time bootstrap runs as the existing
+SQL administrator using a short-lived token in protected Run Command parameters;
+the execution resource is removed afterward. No token is stored in source or
+GitHub secrets.
 
 The bootstrap reads GitHub's actual OIDC subject prefix, including immutable
 repository IDs when enabled, rather than assuming a legacy `repo:owner/name`
@@ -592,6 +652,8 @@ numbered SQL file instead of changing an already-applied file.
 ## Tests and validation
 
 ```powershell
+.\.venv\Scripts\ruff.exe check db infra
+.\.venv\Scripts\python.exe -m unittest db.test_deploy -v
 Set-Location backend
 ..\.venv\Scripts\ruff.exe check .
 ..\.venv\Scripts\python.exe -m pytest -q
@@ -630,6 +692,9 @@ and never persist staff credentials or authentication tokens in frontend storage
   alerts, backup/restore exercises and log retention.
 - Review costs: two apps share one B1 worker and therefore share CPU/memory capacity.
   B1 has no deployment slots; production deployments can briefly interrupt requests.
+- The private endpoint, DNS, VM disk and outbound IP incur charges even while the
+  runner is deallocated (roughly $15/month idle in this configuration; pricing
+  varies). VM compute is billed while running. Verify deallocation after DB jobs.
 - Use organizational privacy/consent and data-retention rules before uploading
   personal visitor data. Protect staff endpoints and restrict SQL access.
 - The random kiosk URL is a bearer capability: share it only with the intended
@@ -666,6 +731,9 @@ accelerator provisions or implements those services.
 | CI/CD | [Deploy with GitHub Actions](https://learn.microsoft.com/en-us/azure/app-service/deploy-github-actions) | Independent UI/API workflows and Azure federation |
 | Managed identity | [App Service managed identities](https://learn.microsoft.com/en-us/azure/app-service/overview-managed-identity) | Passwordless API access to SQL/ACS |
 | SQL authentication | [Microsoft Entra authentication for Azure SQL](https://learn.microsoft.com/en-us/azure/azure-sql/database/authentication-aad-overview?view=azuresql) | Token-based database connections and contained users |
+| Private API egress | [App Service VNet integration](https://learn.microsoft.com/en-us/azure/app-service/overview-vnet-integration) | API connectivity to the SQL private endpoint |
+| Private SQL | [Azure SQL private endpoints](https://learn.microsoft.com/en-us/azure/azure-sql/database/private-endpoint-overview?view=azuresql) | Private DNS and SQL with public access disabled |
+| Private DB deployment | [Managed Run Command on Linux VMs](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command-managed) | ARM execution, protected parameters and execution-state/exit-code checks |
 | OTP delivery | [Send email with Azure Communication Services](https://learn.microsoft.com/en-us/azure/communication-services/quickstarts/email/send-email) | Existing ACS email integration |
 | Secrets | [Azure Key Vault overview](https://learn.microsoft.com/en-us/azure/key-vault/general/overview) | Recommended protected secret/certificate management |
 | Observability | [Application Insights overview](https://learn.microsoft.com/en-us/azure/azure-monitor/app/app-insights-overview) | Recommended correlated application/agent telemetry |

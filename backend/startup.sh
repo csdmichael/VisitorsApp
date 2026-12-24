@@ -11,4 +11,4 @@ if ! python -c "import pyodbc; assert 'ODBC Driver 18 for SQL Server' in pyodbc.
   ACCEPT_EULA=Y apt-get install -y msodbcsql18
   rm /tmp/visitors-ms-packages.deb
 fi
-exec python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+exec python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1

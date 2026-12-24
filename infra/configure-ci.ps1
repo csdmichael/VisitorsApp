@@ -3,6 +3,7 @@ param(
     [string]$ResourceGroup = 'm365-myaacoub',
     [string]$Prefix = 'visitors-myaacoub',
     [string]$SqlServerName = 'visitors-myaacoub-sql-west3',
+    [string]$DbRunnerName = 'visitors-myaacoub-db-runner',
     [string]$Repository = 'csdmichael/VisitorsApp'
 )
 $ErrorActionPreference = 'Stop'
@@ -22,18 +23,21 @@ if (-not $subjectPrefix) {
     else { throw 'Repository uses a custom OIDC subject; configure its exact prefix before continuing.' }
 }
 $groupId = "/subscriptions/$Subscription/resourceGroups/$ResourceGroup"
-$firewallRoleName = "$Prefix SQL Firewall Operator"
-$roleId = Invoke-Checked az @('role', 'definition', 'list', '--name', $firewallRoleName, '--query', '[0].name', '-o', 'tsv')
+$runnerRoleName = "$Prefix Private Migration Operator"
+$roleId = Invoke-Checked az @('role', 'definition', 'list', '--name', $runnerRoleName, '--query', '[0].name', '-o', 'tsv')
 if (-not $roleId) {
     $definition = @{
-        Name = $firewallRoleName
+        Name = $runnerRoleName
         IsCustom = $true
-        Description = 'Manage temporary CI runner firewall rules; no database or server deletion.'
+        Description = 'Start, run migrations on, and deallocate the private DB runner; no SQL firewall access.'
         Actions = @(
-            'Microsoft.Sql/servers/read',
-            'Microsoft.Sql/servers/firewallRules/read',
-            'Microsoft.Sql/servers/firewallRules/write',
-            'Microsoft.Sql/servers/firewallRules/delete'
+            'Microsoft.Compute/virtualMachines/read',
+            'Microsoft.Compute/virtualMachines/instanceView/read',
+            'Microsoft.Compute/virtualMachines/start/action',
+            'Microsoft.Compute/virtualMachines/deallocate/action',
+            'Microsoft.Compute/virtualMachines/runCommands/read',
+            'Microsoft.Compute/virtualMachines/runCommands/write',
+            'Microsoft.Compute/virtualMachines/runCommands/delete'
         )
         NotActions = @()
         AssignableScopes = @($groupId)
@@ -77,7 +81,7 @@ foreach ($component in @('ui', 'api', 'db')) {
         } finally { Remove-Item -LiteralPath $credentialFile -ErrorAction SilentlyContinue }
     }
     if ($component -eq 'db') {
-        $scope = "$groupId/providers/Microsoft.Sql/servers/$SqlServerName"
+        $scope = "$groupId/providers/Microsoft.Compute/virtualMachines/$DbRunnerName"
         Invoke-Checked az @('role', 'assignment', 'create', '--assignee-object-id', $principalId, '--assignee-principal-type', 'ServicePrincipal', '--role', $roleId, '--scope', $scope, '-o', 'none') | Out-Null
     } else {
         $scope = "$groupId/providers/Microsoft.Web/sites/$Prefix-$component"
@@ -93,12 +97,13 @@ foreach ($component in @('ui', 'api', 'db')) {
         AZURE_API_APP = "$Prefix-api"
         AZURE_SQL_SERVER_NAME = $SqlServerName
         AZURE_SQL_SERVER = "$SqlServerName.database.windows.net"
+        AZURE_DB_RUNNER = $DbRunnerName
     }
     foreach ($entry in $variables.GetEnumerator()) {
         Invoke-Checked gh @('variable', 'set', $entry.Key, '--repo', $Repository, '--env', $environment, '--body', $entry.Value) | Out-Null
     }
     Write-Output "$component configured; principal ID: $principalId"
     if ($component -eq 'db') {
-        Write-Output "Grant migration access: python -m infra.grant_access --name $displayName --principal-id $principalId --migrations"
+        Write-Output "SQL migration permissions belong to $DbRunnerName's managed identity, not the GitHub principal."
     }
 }
