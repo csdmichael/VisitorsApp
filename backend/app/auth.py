@@ -9,7 +9,7 @@ from azure.communication.email import EmailClient
 from azure.core.exceptions import AzureError
 from azure.identity import DefaultAzureCredential
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from sqlalchemy import select, update
+from sqlalchemy import false, select, true, update
 from sqlalchemy.orm import Session
 
 from .config import settings
@@ -63,7 +63,7 @@ def me(user: Staff = Depends(current_user)):
 @router.post("/request")
 def request_otp(body: EmailInput, db: Session = Depends(get_db)):
     email = str(body.email).lower()
-    user = db.scalar(select(Staff).where(Staff.email == email, Staff.is_active.is_(True)))
+    user = db.scalar(select(Staff).where(Staff.email == email, Staff.is_active == true()))
     message = {"message": "If your account is active, a sign-in code has been emailed."}
     if not user:
         return message
@@ -133,7 +133,7 @@ def verify(body: VerifyInput, response: Response, db: Session = Depends(get_db))
     email = str(body.email).lower()
     now = utc_now()
     record = db.get(Otp, email)
-    user = db.scalar(select(Staff).where(Staff.email == email, Staff.is_active.is_(True)))
+    user = db.scalar(select(Staff).where(Staff.email == email, Staff.is_active == true()))
     if not record or not user or record.used or record.expires_at <= now or record.attempts >= 5:
         raise HTTPException(401, "Invalid or expired code")
     # Conditional updates make the attempt limit and single use atomic across workers.
@@ -141,7 +141,7 @@ def verify(body: VerifyInput, response: Response, db: Session = Depends(get_db))
         update(Otp)
         .where(
             Otp.email == email,
-            Otp.used.is_(False),
+            Otp.used == false(),
             Otp.attempts < 5,
             Otp.expires_at > now,
         )
@@ -153,7 +153,7 @@ def verify(body: VerifyInput, response: Response, db: Session = Depends(get_db))
     if not hmac.compare_digest(record.digest, otp_digest(body.code, record.salt)):
         db.commit()
         raise HTTPException(401, "Invalid or expired code")
-    consumed = db.execute(update(Otp).where(Otp.email == email, Otp.used.is_(False)).values(used=True))
+    consumed = db.execute(update(Otp).where(Otp.email == email, Otp.used == false()).values(used=True))
     if consumed.rowcount != 1:
         db.rollback()
         raise HTTPException(401, "Invalid or expired code")

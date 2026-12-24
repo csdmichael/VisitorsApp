@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from zoneinfo import ZoneInfo
@@ -5,7 +6,8 @@ from zoneinfo import ZoneInfo
 import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, event, select
+from sqlalchemy.dialects import mssql
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -70,6 +72,21 @@ def workbook_bytes(rows):
     return output.getvalue()
 
 
+@pytest.fixture
+def sql_server_queries(setup):
+    _, factory = setup
+    engine = factory.kw["bind"]
+
+    def validate(connection, statement, multiparams, params, execution_options):
+        sql = str(statement.compile(dialect=mssql.dialect()))
+        assert not re.search(r"\bIS (?:0|1)\b", sql), sql
+
+    event.listen(engine, "before_execute", validate)
+    yield
+    event.remove(engine, "before_execute", validate)
+
+
+@pytest.mark.usefixtures("sql_server_queries")
 def test_role_scope_and_reporting(setup):
     client, factory = setup
     first, second = site(client), site(client, "Other Site")
@@ -89,6 +106,7 @@ def test_role_scope_and_reporting(setup):
     assert client.put(f"/api/sites/{first}/managers", json={"manager_ids": []}).status_code == 403
 
 
+@pytest.mark.usefixtures("sql_server_queries")
 def test_public_checkin_duplicate_and_next_day(setup):
     client, factory = setup
     first = site(client)
@@ -204,6 +222,7 @@ def test_soft_delete_preserves_historical_report(setup):
     assert client.get("/api/reports?start=2026-12-31&end=2026-01-01").status_code == 422
 
 
+@pytest.mark.usefixtures("sql_server_queries")
 def test_otp_single_use_and_cookie_security(setup, monkeypatch):
     client, _ = setup
     client.cookies.clear()

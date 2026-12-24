@@ -488,6 +488,10 @@ the Azure CLI login. DB Actions use their federated identity only to operate the
 private migration VM; SQL connections on that VM use its managed identity.
 SQL connections require ODBC Driver
 18 and encryption. The API startup script installs the driver if absent.
+Boolean filters use equality predicates compatible with Azure SQL `bit` columns;
+SQLite tests also compile authentication, kiosk and reporting queries with the
+SQL Server dialect to catch incompatible predicates before deployment.
+SQLAlchemy exception logs hide bound parameters, including authentication data.
 
 ## Azure infrastructure
 

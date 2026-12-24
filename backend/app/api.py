@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook, load_workbook
 from pydantic import ValidationError
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -56,7 +56,7 @@ def visitor_for(visitor_id: int, db: Session, user: Staff) -> Visitor:
 
 @router.get("/sites")
 def sites(db: Session = Depends(get_db), user: Staff = Depends(current_user)):
-    query = select(Site).where(Site.is_active.is_(True))
+    query = select(Site).where(Site.is_active == true())
     if user.role != "admin":
         query = query.join(SiteManager).where(SiteManager.manager_id == user.id)
     return db.scalars(query.order_by(Site.name)).all()
@@ -141,7 +141,7 @@ def assign_managers(site_id: int, body: ManagersInput, db: Session = Depends(get
             select(Staff.id).where(
                 Staff.id.in_(ids),
                 Staff.role == "manager",
-                Staff.is_active.is_(True),
+                Staff.is_active == true(),
             )
         )
     )
@@ -178,7 +178,7 @@ def visitors(
     user: Staff = Depends(current_user),
 ):
     accessible_site(site_id, db, user)
-    query = select(Visitor).where(Visitor.event_id == event_for(site_id, db).id, Visitor.is_active.is_(True))
+    query = select(Visitor).where(Visitor.event_id == event_for(site_id, db).id, Visitor.is_active == true())
     if q.strip():
         query = query.where(Visitor.name.contains(q.strip(), autoescape=True))
     return db.scalars(query.order_by(Visitor.name)).all()
@@ -294,13 +294,13 @@ def within_hours(site: Site, db: Session) -> bool:
 def session_counts(session: CheckinSession, db: Session) -> dict:
     event_id = event_for(session.site_id, db).id
     registered = db.scalar(
-        select(func.count()).select_from(Visitor).where(Visitor.event_id == event_id, Visitor.is_active.is_(True))
+        select(func.count()).select_from(Visitor).where(Visitor.event_id == event_id, Visitor.is_active == true())
     )
     visited = db.scalar(
         select(func.count())
         .select_from(Visit)
         .join(Visitor)
-        .where(Visit.session_id == session.id, Visitor.is_active.is_(True))
+        .where(Visit.session_id == session.id, Visitor.is_active == true())
     )
     return {"visited": visited, "registered": registered}
 
@@ -377,7 +377,7 @@ def kiosk_search(token: str, q: str = Query(min_length=2, max_length=200), db: S
         select(Visitor.id, Visitor.name, checked.label("checked_in"))
         .where(
             Visitor.event_id == event_for(site.id, db).id,
-            Visitor.is_active.is_(True),
+            Visitor.is_active == true(),
             Visitor.name.contains(q.strip(), autoescape=True),
         )
         .order_by(Visitor.name)
@@ -440,7 +440,7 @@ def reports(
         db.execute(
             select(Event.site_id, func.count(Visitor.id))
             .join(Visitor, Visitor.event_id == Event.id)
-            .where(Event.site_id.in_(ids), Visitor.is_active.is_(True))
+            .where(Event.site_id.in_(ids), Visitor.is_active == true())
             .group_by(Event.site_id)
         ).all()
     )

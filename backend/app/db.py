@@ -24,7 +24,7 @@ if config.sql_server:
             )
         },
     )
-    engine = create_engine(url, pool_pre_ping=True)
+    engine = create_engine(url, pool_pre_ping=True, hide_parameters=True)
     credential = DefaultAzureCredential()
 
     @event.listens_for(engine, "do_connect")
@@ -39,6 +39,7 @@ else:
         config.database_url,
         connect_args={"check_same_thread": False} if config.database_url.startswith("sqlite") else {},
         pool_pre_ping=True,
+        hide_parameters=True,
     )
     if config.database_url.startswith("sqlite"):
 
