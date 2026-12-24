@@ -15,6 +15,12 @@ function Invoke-Checked {
 }
 
 $tenant = Invoke-Checked az @('account', 'show', '--subscription', $Subscription, '--query', 'tenantId', '-o', 'tsv')
+$oidc = (Invoke-Checked gh @('api', "repos/$Repository/actions/oidc/customization/sub")) | ConvertFrom-Json
+$subjectPrefix = $oidc.sub_claim_prefix
+if (-not $subjectPrefix) {
+    if ($oidc.use_default) { $subjectPrefix = "repo:$Repository" }
+    else { throw 'Repository uses a custom OIDC subject; configure its exact prefix before continuing.' }
+}
 $groupId = "/subscriptions/$Subscription/resourceGroups/$ResourceGroup"
 $firewallRoleName = "$Prefix SQL Firewall Operator"
 $roleId = Invoke-Checked az @('role', 'definition', 'list', '--name', $firewallRoleName, '--query', '[0].name', '-o', 'tsv')
@@ -50,18 +56,24 @@ foreach ($component in @('ui', 'api', 'db')) {
     if (-not $principalId) {
         $principalId = Invoke-Checked az @('ad', 'sp', 'create', '--id', $clientId, '--query', 'id', '-o', 'tsv')
     }
-    $federated = Invoke-Checked az @('ad', 'app', 'federated-credential', 'list', '--id', $clientId, '--query', "[?name=='github-$environment'].id", '-o', 'tsv')
-    if (-not $federated) {
+    $records = (Invoke-Checked az @('ad', 'app', 'federated-credential', 'list', '--id', $clientId, '-o', 'json')) | ConvertFrom-Json
+    $federated = $records | Where-Object name -eq "github-$environment" | Select-Object -First 1
+    $subject = "${subjectPrefix}:environment:$environment"
+    if (-not $federated -or $federated.subject -ne $subject) {
         $credential = @{
             name = "github-$environment"
             issuer = 'https://token.actions.githubusercontent.com'
-            subject = "repo:${Repository}:environment:$environment"
+            subject = $subject
             audiences = @('api://AzureADTokenExchange')
         } | ConvertTo-Json -Compress
         $credentialFile = Join-Path ([IO.Path]::GetTempPath()) ("visitors-oidc-" + [guid]::NewGuid() + ".json")
         try {
             [IO.File]::WriteAllText($credentialFile, $credential)
-            Invoke-Checked az @('ad', 'app', 'federated-credential', 'create', '--id', $clientId, '--parameters', $credentialFile, '-o', 'none') | Out-Null
+            if ($federated) {
+                Invoke-Checked az @('ad', 'app', 'federated-credential', 'update', '--id', $clientId, '--federated-credential-id', $federated.id, '--parameters', $credentialFile, '-o', 'none') | Out-Null
+            } else {
+                Invoke-Checked az @('ad', 'app', 'federated-credential', 'create', '--id', $clientId, '--parameters', $credentialFile, '-o', 'none') | Out-Null
+            }
         } finally { Remove-Item -LiteralPath $credentialFile -ErrorAction SilentlyContinue }
     }
     if ($component -eq 'db') {

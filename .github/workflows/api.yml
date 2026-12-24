@@ -34,7 +34,7 @@ jobs:
       - name: Package only API runtime files
         run: |
           if grep -q $'\r' startup.sh; then echo 'startup.sh must have LF endings'; exit 1; fi
-          zip -r ../api.zip app requirements.txt startup.sh -x '*/__pycache__/*' '*.pyc'
+          zip -r ../api.zip app sample_data requirements.txt startup.sh -x '*/__pycache__/*' '*.pyc'
       - uses: actions/upload-artifact@v4
         with:
           name: api-package

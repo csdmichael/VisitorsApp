@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { IonButton } from '@ionic/angular/standalone';
 import { Api, PageState } from './api';
-import { Site, Report } from './models';
+import { Site, Report, isDemoSite } from './models';
 
 function localDate(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -18,6 +18,9 @@ function localDate(date: Date): string {
       @if (error) { <div class="alert error" role="alert">{{ error }}</div> }
       <form class="card report-filters" (ngSubmit)="loadReport()"><label>Start date (UTC)<input type="date" name="start" [(ngModel)]="start" required></label><label>End date (UTC)<input type="date" name="end" [(ngModel)]="end" required [min]="start"></label><label>Site<select name="site" [(ngModel)]="siteId"><option value="">All accessible sites</option>@for (site of sites; track site.id) { <option [value]="site.id">{{ site.name }}</option> }</select></label><ion-button type="submit" [disabled]="busy">{{ busy ? 'Loading…' : 'Apply filters' }}</ion-button></form>
       @if (report) {
+        @if (hasDemoData) {
+          <div class="alert demo-notice" role="note"><strong>Demo data — fictional attendance.</strong> These results include demo sites with real site details and synthetic visitors/visits. Demo attendance is not organizational performance; totals may combine demo and real data.</div>
+        }
         <div class="stat-grid"><section class="card stat-card"><span class="muted">Total visits</span><strong>{{ report.total_visits | number }}</strong><span class="stat-note">Across the selected date range</span></section><section class="card stat-card"><span class="muted">Unique visitors</span><strong>{{ report.unique_visitors | number }}</strong><span class="stat-note">People welcomed in your community</span></section><section class="card stat-card"><span class="muted">Sites in report</span><strong>{{ report.sites.length | number }}</strong><span class="stat-note">Within your authorized scope</span></section></div>
         <div class="chart-grid">
           <section class="card section-card"><div class="section-heading"><div><h2>Visits over time</h2><p class="muted">{{ appliedStart | date:'mediumDate' }} – {{ appliedEnd | date:'mediumDate' }}</p></div><span class="chart-legend">● Visits</span></div>
@@ -50,6 +53,11 @@ export class ReportsComponent extends PageState implements OnInit {
   get maxSite(): number { return Math.max(1, ...(this.report?.sites.map(s => s.visits) || [])); }
   get pageCount(): number { return Math.max(1, Math.ceil((this.report?.visits.length || 0) / 25)); }
   get pagedVisits(): Report['visits'] { return this.report?.visits.slice((this.page - 1) * 25, this.page * 25) || []; }
+  get hasDemoData(): boolean {
+    if (!this.report) return false;
+    return this.report.sites.some(row => isDemoSite({ name: row.site_name }) || this.sites.some(site => site.id === row.site_id && isDemoSite(site)))
+      || this.report.visits.some(row => isDemoSite({ name: row.site_name }) || this.sites.some(site => site.name === row.site_name && isDemoSite(site)));
+  }
   ngOnInit(): void { void this.run(async () => { this.sites = await this.api.request<Site[]>('/sites'); if (this.siteId && !this.sites.some(s => String(s.id) === this.siteId)) this.siteId = ''; await this.fetchReport(); }); }
   loadReport(): void { void this.run(() => this.fetchReport()); }
   async fetchReport(): Promise<void> {
@@ -62,7 +70,8 @@ export class ReportsComponent extends PageState implements OnInit {
   exportCsv(): void {
     if (!this.report) return;
     const cell = (value: string): string => `"${(/^[=+\-@\t\r]/.test(value) ? "'" : '') + value.replaceAll('"', '""')}"`;
-    const csv = [['Visitor', 'Site', 'Timestamp'], ...this.report.visits.map(v => [v.visitor_name, v.site_name, v.timestamp])].map(row => row.map(cell).join(',')).join('\r\n');
+    const header = this.hasDemoData ? [['Demo data notice', 'Includes fictional attendance; not organizational performance. Totals may combine demo and real data.', '']] : [];
+    const csv = [...header, ['Visitor', 'Site', 'Timestamp'], ...this.report.visits.map(v => [v.visitor_name, v.site_name, v.timestamp])].map(row => row.map(cell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = `visits-${this.appliedStart}-${this.appliedEnd}.csv`; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }

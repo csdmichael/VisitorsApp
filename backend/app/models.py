@@ -1,6 +1,6 @@
 from datetime import date, datetime, time
 
-from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Index, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -25,6 +25,17 @@ class Site(Base):
     address: Mapped[str] = mapped_column(String(400), default="")
     time_zone: Mapped[str] = mapped_column(String(100), default="America/Los_Angeles")
     is_active: Mapped[bool] = mapped_column(default=True)
+    demo_dataset: Mapped[str | None] = mapped_column(String(80), index=True)
+    __table_args__ = (
+        Index(
+            "ux_sites_demo_name",
+            "demo_dataset",
+            "name",
+            unique=True,
+            mssql_where=text("demo_dataset IS NOT NULL"),
+            sqlite_where=text("demo_dataset IS NOT NULL"),
+        ),
+    )
 
 
 class SiteManager(Base):

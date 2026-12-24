@@ -24,15 +24,11 @@ def setup(monkeypatch):
     with factory() as db:
         db.add_all(
             [
-                SchemaVersion(version=1),
+                SchemaVersion(version=2),
                 Staff(id=1, name="Admin", email="admin@example.com", role="admin"),
                 Staff(id=2, name="Manager", email="manager@example.com", role="manager"),
-                LoginSession(
-                    digest=digest("admin-token"), staff_id=1, expires_at=utc_now() + timedelta(hours=1)
-                ),
-                LoginSession(
-                    digest=digest("manager-token"), staff_id=2, expires_at=utc_now() + timedelta(hours=1)
-                ),
+                LoginSession(digest=digest("admin-token"), staff_id=1, expires_at=utc_now() + timedelta(hours=1)),
+                LoginSession(digest=digest("manager-token"), staff_id=2, expires_at=utc_now() + timedelta(hours=1)),
             ]
         )
         db.commit()
@@ -257,3 +253,75 @@ def test_inactive_account_and_csrf(setup):
         db.commit()
     client.cookies.set("visitor_session", "manager-token")
     assert client.get("/api/auth/me").status_code == 401
+
+
+def test_demo_load_reporting_and_clear_preserves_untagged_data(setup):
+    client, factory = setup
+    real_site = site(client, "[DEMO CA] User-created site without a demo attribute")
+    real_visitor = visitor(client, real_site, "Real Record")
+    session = client.post(f"/api/sites/{real_site}/sessions").json()
+    client.post(f"/api/kiosk/{session['token']}/checkin", json={"visitor_id": real_visitor})
+    loaded = client.post("/api/demo/load")
+    assert loaded.status_code == 200, loaded.text
+    data = loaded.json()
+    assert data["sites"] == 10
+    assert data["visitors"] == 400
+    assert data["visits"] == data["available_visits"]
+    assert data["visits"] > 1000
+    assert client.post("/api/demo/load").status_code == 409
+    tagged = [s for s in client.get("/api/sites").json() if s["demo_dataset"]]
+    assert len(tagged) == 10
+    assert all(s["name"].startswith("[DEMO CA] ") and s["state"] == "CA" for s in tagged)
+    report = client.get(f"/api/reports?start={data['start']}&end={data['end']}").json()
+    assert report["total_visits"] == data["visits"] + 1
+    assert len(report["visits"]) == 1000
+    assert sum(s["visits"] for s in report["sites"]) == data["visits"] + 1
+    with factory() as db:
+        from app.models import Site
+
+        db.get(Site, tagged[0]["id"]).name = "Renamed demo site"
+        db.commit()
+    assert client.post("/api/demo/clear", json={"confirmation": "yes"}).status_code == 422
+    assert client.post("/api/demo/clear", json={"confirmation": "CLEAR DEMO DATA"}).json()["sites_removed"] == 10
+    assert client.get("/api/demo").json()["sites"] == 0
+    assert [s["id"] for s in client.get("/api/sites").json()] == [real_site]
+    assert client.get(f"/api/sites/{real_site}/visitors").json()[0]["id"] == real_visitor
+    with factory() as db:
+        assert len(db.scalars(select(Visit)).all()) == 1
+        assert len(db.scalars(select(Staff)).all()) == 2
+    assert client.post("/api/demo/clear", json={"confirmation": "CLEAR DEMO DATA"}).json()["sites_removed"] == 0
+    assert client.post("/api/demo/load").status_code == 200
+
+
+def test_demo_controls_are_admin_only(setup):
+    client, _ = setup
+    client.cookies.set("visitor_session", "manager-token")
+    assert client.get("/api/demo").status_code == 403
+    assert client.post("/api/demo/load").status_code == 403
+    assert client.post("/api/demo/clear", json={"confirmation": "CLEAR DEMO DATA"}).status_code == 403
+    client.cookies.clear()
+    assert client.post("/api/demo/load").status_code == 401
+
+
+def test_sample_attendance_matches_sourced_schedule_and_has_no_duplicate_visits():
+    from app.demo import dataset
+
+    data = dataset()
+    sites = {s["key"]: s for s in data["sites"]}
+    sessions = {s["key"]: s for s in data["sessions"]}
+    visitors = {v["key"]: v for v in data["visitors"]}
+    seen = set()
+    assert len(sites) == 10
+    assert all(s["source_url"].startswith("https://") for s in sites.values())
+    for visit in data["visits"]:
+        key = (visit["visitor_key"], visit["session_key"])
+        assert key not in seen
+        seen.add(key)
+        session = sessions[visit["session_key"]]
+        assert visitors[visit["visitor_key"]]["site_key"] == session["site_key"]
+        source = sites[session["site_key"]]
+        timestamp = datetime.fromisoformat(visit["timestamp"]).astimezone(ZoneInfo(source["time_zone"]))
+        assert timestamp.date().isoformat() == session["day"]
+        schedule = next(s for s in source["schedules"] if s["day_of_week"] == timestamp.weekday())
+        assert schedule["start_at"] <= timestamp.strftime("%H:%M") < schedule["end_at"]
+        assert not any(c["start"] <= session["day"] <= c["end"] for c in source.get("closures", []))

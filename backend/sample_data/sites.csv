@@ -1,0 +1,11 @@
+key,demo_dataset,name,address,city,state,zip,time_zone,source_url
+CA01,ca-food-demo-v1,St. Anthony's Dining Room,"121 Golden Gate Avenue, 1st Floor",San Francisco,CA,94102,America/Los_Angeles,https://www.stanthonysf.org/services/dining-room/
+CA02,ca-food-demo-v1,St. Francis Catholic Kitchen,205 Mora Street,Santa Cruz,CA,95060,America/Los_Angeles,https://stfrancissoupkitchen.org/soup-kitchen/
+CA03,ca-food-demo-v1,Loaves & Fishes Dining Room,1351 North C Street,Sacramento,CA,95811,America/Los_Angeles,https://www.icarol.info/ResourceView2.aspx?org=2264&agencynum=4092936
+CA04,ca-food-demo-v1,Father Joe's Villages Franklin Antonio Public Lunch,1501 Imperial Avenue,San Diego,CA,92101,America/Los_Angeles,https://my.neighbor.org/get-help/
+CA05,ca-food-demo-v1,St. Vincent de Paul Dining Room,675 23rd Street,Oakland,CA,94612,America/Los_Angeles,https://www.oaklandca.gov/Community/Food-Services/Food-Distribution-in-Oakland
+CA06,ca-food-demo-v1,SLO Food Bank Pantry,1180 Kendall Road,San Luis Obispo,CA,93401,America/Los_Angeles,https://www.slofoodbank.org/en/food-locator/
+CA07,ca-food-demo-v1,Immanuel Presbyterian Church Food Pantry,663 S Berendo Street,Los Angeles,CA,90005,America/Los_Angeles,https://www.immanuelpres.org/food-pantry-services
+CA08,ca-food-demo-v1,Catholic Charities Christ the King Community Market,5284 Monterey Road,San Jose,CA,95111,America/Los_Angeles,https://www.ccscc.org/free-food-distribution
+CA09,ca-food-demo-v1,Good News Rescue Mission Dining Hall,3075 Veda Street,Redding,CA,96001,America/Los_Angeles,https://gnrm.org/services/food-services/
+CA10,ca-food-demo-v1,The Salvation Army Bakersfield Food Pantry,4417 Wilson Road,Bakersfield,CA,93309,America/Los_Angeles,https://www.icarol.info/ResourceView2.aspx?org=2285&agencynum=5643210

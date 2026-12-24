@@ -60,3 +60,4 @@ Create separate deployment github actions / workflows for ui, api, db and each w
 Commit, deploy and publish code to github and to azure. Test and fix issues and redeploy.
 Create MIT license file for Michael Yaacoub @ Microsoft and add disclaimer that this is an accelerator only and not a product and microsoft is not responsible to support it and it is customer responsibility to clone and maintain.
 Also generate readme with TOC to cover architecture starting with diagram and document all components well.
+Generate data for 10  sites in CA based on actual food shelters & schedules, generate registered visitors, visits so i can demo reporting capabilities and save this data in sample data folder. Add abilitity to clear demo data and mark data as demo either via naming convention or attributes.

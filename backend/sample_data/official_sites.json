@@ -1,0 +1,144 @@
+[
+  {
+    "name": "St. Anthony's Dining Room",
+    "address": "121 Golden Gate Avenue, 1st Floor", "city": "San Francisco", "state": "CA", "zip": "94102",
+    "time_zone": "America/Los_Angeles",
+    "schedules": [
+      {"day_of_week": 0, "start_at": "10:00", "end_at": "13:30"},
+      {"day_of_week": 1, "start_at": "10:00", "end_at": "13:30"},
+      {"day_of_week": 2, "start_at": "10:00", "end_at": "13:30"},
+      {"day_of_week": 3, "start_at": "10:00", "end_at": "13:30"},
+      {"day_of_week": 4, "start_at": "10:00", "end_at": "13:30"}
+    ],
+    "source_url": "https://www.stanthonysf.org/services/dining-room/",
+    "source_notes": "Weekday dine-in lunch only. The operator describes seven-day service; the service directory lists weekday dine-in hours. Weekend hours are intentionally not modeled.",
+    "secondary_source_url": "https://www.sfserviceguide.org/services/305",
+    "schedule_scope": "Weekday dine-in lunch", "verified_on": "2026-12-24"
+  },
+  {
+    "name": "St. Francis Catholic Kitchen",
+    "address": "205 Mora Street", "city": "Santa Cruz", "state": "CA", "zip": "95060",
+    "time_zone": "America/Los_Angeles",
+    "schedules": [
+      {"day_of_week": 0, "start_at": "12:00", "end_at": "13:00"},
+      {"day_of_week": 1, "start_at": "12:00", "end_at": "13:00"},
+      {"day_of_week": 2, "start_at": "12:00", "end_at": "13:00"},
+      {"day_of_week": 3, "start_at": "12:00", "end_at": "13:00"},
+      {"day_of_week": 4, "start_at": "12:00", "end_at": "13:00"}
+    ],
+    "source_url": "https://stfrancissoupkitchen.org/soup-kitchen/",
+    "source_notes": "Recurring weekday lunch. Special holiday meals are not modeled.",
+    "schedule_scope": "Soup kitchen lunch", "verified_on": "2026-12-24"
+  },
+  {
+    "name": "Loaves & Fishes Dining Room",
+    "address": "1351 North C Street", "city": "Sacramento", "state": "CA", "zip": "95811",
+    "time_zone": "America/Los_Angeles",
+    "schedules": [
+      {"day_of_week": 0, "start_at": "11:30", "end_at": "13:00"},
+      {"day_of_week": 1, "start_at": "11:30", "end_at": "13:00"},
+      {"day_of_week": 2, "start_at": "11:30", "end_at": "13:00"},
+      {"day_of_week": 3, "start_at": "11:30", "end_at": "13:00"},
+      {"day_of_week": 4, "start_at": "11:30", "end_at": "13:00"},
+      {"day_of_week": 5, "start_at": "11:00", "end_at": "12:30"},
+      {"day_of_week": 6, "start_at": "11:00", "end_at": "12:30"}
+    ],
+    "source_url": "https://www.icarol.info/ResourceView2.aspx?org=2264&agencynum=4092936",
+    "source_notes": "Resource directory documents daily lunch with different weekday and weekend intervals.",
+    "schedule_scope": "Dining room lunch", "verified_on": "2026-12-24"
+  },
+  {
+    "name": "Father Joe's Villages Franklin Antonio Public Lunch",
+    "address": "1501 Imperial Avenue", "city": "San Diego", "state": "CA", "zip": "92101",
+    "time_zone": "America/Los_Angeles",
+    "schedules": [
+      {"day_of_week": 0, "start_at": "11:00", "end_at": "12:30"},
+      {"day_of_week": 1, "start_at": "11:00", "end_at": "12:30"},
+      {"day_of_week": 2, "start_at": "11:00", "end_at": "12:30"},
+      {"day_of_week": 3, "start_at": "11:00", "end_at": "12:30"},
+      {"day_of_week": 4, "start_at": "11:00", "end_at": "12:30"},
+      {"day_of_week": 5, "start_at": "11:00", "end_at": "12:30"},
+      {"day_of_week": 6, "start_at": "09:30", "end_at": "11:30"}
+    ],
+    "source_url": "https://my.neighbor.org/get-help/",
+    "source_notes": "Public courtyard lunch, accessed on 15th Street; Sunday service uses a different interval.",
+    "schedule_scope": "Public lunch", "verified_on": "2026-12-24"
+  },
+  {
+    "name": "St. Vincent de Paul Dining Room",
+    "address": "675 23rd Street", "city": "Oakland", "state": "CA", "zip": "94612",
+    "time_zone": "America/Los_Angeles",
+    "schedules": [
+      {"day_of_week": 1, "start_at": "10:45", "end_at": "12:45"},
+      {"day_of_week": 2, "start_at": "10:45", "end_at": "12:45"},
+      {"day_of_week": 3, "start_at": "10:45", "end_at": "12:45"},
+      {"day_of_week": 4, "start_at": "10:45", "end_at": "12:45"},
+      {"day_of_week": 5, "start_at": "10:45", "end_at": "12:45"}
+    ],
+    "source_url": "https://www.oaklandca.gov/Community/Food-Services/Food-Distribution-in-Oakland",
+    "secondary_source_url": "https://www.svdp-alameda.org/resources.html",
+    "source_notes": "City food-service listing supplies lunch hours; the operator confirms location and service days.",
+    "schedule_scope": "Community lunch", "verified_on": "2026-12-24"
+  },
+  {
+    "name": "SLO Food Bank Pantry",
+    "address": "1180 Kendall Road", "city": "San Luis Obispo", "state": "CA", "zip": "93401",
+    "time_zone": "America/Los_Angeles",
+    "schedules": [
+      {"day_of_week": 0, "start_at": "12:00", "end_at": "17:00"},
+      {"day_of_week": 2, "start_at": "12:00", "end_at": "17:00"},
+      {"day_of_week": 4, "start_at": "12:00", "end_at": "17:00"}
+    ],
+    "source_url": "https://www.slofoodbank.org/en/food-locator/",
+    "secondary_source_url": "https://www.slofoodbank.org/en/contact/",
+    "source_notes": "Regular pantry schedule. Published closures on December 25, 2026 and January 1, 2027 are excluded from generated attendance.",
+    "closures": [{"start": "2026-12-25", "end": "2026-12-25"}, {"start": "2027-01-01", "end": "2027-01-01"}],
+    "schedule_scope": "Food pantry", "verified_on": "2026-12-24"
+  },
+  {
+    "name": "Immanuel Presbyterian Church Food Pantry",
+    "address": "663 S Berendo Street", "city": "Los Angeles", "state": "CA", "zip": "90005",
+    "time_zone": "America/Los_Angeles",
+    "schedules": [
+      {"day_of_week": 2, "start_at": "09:00", "end_at": "12:00"},
+      {"day_of_week": 4, "start_at": "09:00", "end_at": "12:00"}
+    ],
+    "source_url": "https://www.immanuelpres.org/food-pantry-services",
+    "source_notes": "Recurring grocery distribution; ready-to-eat meals for unhoused neighbors use the same interval.",
+    "schedule_scope": "Food pantry", "verified_on": "2026-12-24"
+  },
+  {
+    "name": "Catholic Charities Christ the King Community Market",
+    "address": "5284 Monterey Road", "city": "San Jose", "state": "CA", "zip": "95111",
+    "time_zone": "America/Los_Angeles",
+    "schedules": [{"day_of_week": 4, "start_at": "16:00", "end_at": "17:30"}],
+    "source_url": "https://www.ccscc.org/free-food-distribution",
+    "source_notes": "Weekly walk-up groceries and hot meals. The published December 23, 2026 through January 4, 2027 closure is excluded from generated attendance.",
+    "closures": [{"start": "2026-12-23", "end": "2027-01-04"}],
+    "schedule_scope": "Community market", "verified_on": "2026-12-24"
+  },
+  {
+    "name": "Good News Rescue Mission Dining Hall",
+    "address": "3075 Veda Street", "city": "Redding", "state": "CA", "zip": "96001",
+    "time_zone": "America/Los_Angeles",
+    "schedules": [{"day_of_week": 4, "start_at": "08:00", "end_at": "10:00"}],
+    "source_url": "https://gnrm.org/services/food-services/",
+    "secondary_source_url": "https://www.icarol.info/ResourceView2.aspx?org=2273&agencynum=7155978",
+    "source_notes": "Friday grocery giveaway interval; actual service can end early when supplies run out. Residential meal hours are not modeled.",
+    "schedule_scope": "Friday food giveaway", "verified_on": "2026-12-24"
+  },
+  {
+    "name": "The Salvation Army Bakersfield Food Pantry",
+    "address": "4417 Wilson Road", "city": "Bakersfield", "state": "CA", "zip": "93309",
+    "time_zone": "America/Los_Angeles",
+    "schedules": [
+      {"day_of_week": 0, "start_at": "13:00", "end_at": "16:00"},
+      {"day_of_week": 1, "start_at": "13:00", "end_at": "16:00"},
+      {"day_of_week": 2, "start_at": "13:00", "end_at": "16:00"},
+      {"day_of_week": 3, "start_at": "13:00", "end_at": "16:00"}
+    ],
+    "source_url": "https://www.icarol.info/ResourceView2.aspx?org=2285&agencynum=5643210",
+    "source_notes": "Directory food-assistance schedule, not office hours. Eligibility and household distribution limits are not simulated.",
+    "schedule_scope": "Food pantry distribution", "verified_on": "2026-12-24"
+  }
+]

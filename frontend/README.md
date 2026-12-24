@@ -1,6 +1,6 @@
 # Community Check-In frontend
 
-Responsive Ionic 8 / Angular 20 standalone application. All data comes from the live API; there are no seeded or mock records.
+Responsive Ionic 8 / Angular 20 standalone application. All data comes from the live API; the frontend does not generate or mock records.
 
 ## Run
 
@@ -34,6 +34,16 @@ Deploy `dist\browser`, `server.cjs`, `package.json`, and `package-lock.json` tog
 Validate with `node --check server.cjs` and, after building, `npm run test:server`.
 
 ## Workflows
+
+### Demo data (administrators only)
+
+On the dashboard, **Load demo data** loads the backend's generated dataset for 10 real California food assistance sites, fictional registered visitors, and historical visits. The demo card shows loaded/available counts and the historical UTC date range; use that range in Reports. Real site details do not make the synthetic attendance real: it is demonstration data, not organizational performance. Sites have a distinct **Demo** badge alongside their active/inactive status.
+
+**Clear demo data** asks for confirmation before permanently removing only tagged demo sites and all their child visitors, sessions, and visits. Staff and untagged real data are retained. The dashboard refreshes after loading or clearing. Errors from the server appear on the page. Managers neither see the controls nor request demo status.
+
+These controls use live `/api/demo`, `/api/demo/load`, and `/api/demo/clear` endpoints; the backend must provide them and enforce administrator access. Reports and CSV exports warn when results include demo sites (by dataset metadata or the `[DEMO CA]` name prefix); existing authorization scopes and filters are unchanged.
+
+### Everyday workflows
 
 - Staff request an emailed one-time code and verify it. Admins manage sites, staff, and multiple manager assignments; managers see sites authorized by the server.
 - A site workspace provides visitor maintenance, Excel template download/import, weekly local-time schedules, and session activation/closure. Managers can view schedules; only administrators can edit them.

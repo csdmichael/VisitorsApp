@@ -37,6 +37,7 @@ implementation.** See [Disclaimer](DISCLAIMER.md) and [MIT License](LICENSE).
 - [Check-in rules](#check-in-rules)
 - [Authentication and email](#authentication-and-email)
 - [Reporting](#reporting)
+- [California demo data](#california-demo-data)
 - [Local development](#local-development)
 - [Configuration](#configuration)
 - [Azure infrastructure](#azure-infrastructure)
@@ -55,6 +56,7 @@ implementation.** See [Disclaimer](DISCLAIMER.md) and [MIT License](LICENSE).
 | FastAPI application | [backend/app](backend/app/) | Validation, authorization, OTP, site/staff/visitor CRUD, check-in sessions, reporting |
 | SQLAlchemy models | [models.py](backend/app/models.py) | Typed persistence models and uniqueness constraints |
 | SQL database migrations | [db](db/) | Independently versioned Azure SQL schema, seed admin, migration lock and checksums |
+| Demo bundle | [sample_data](backend/sample_data/) | Ten sourced California food-service sites and clearly marked synthetic visitors/attendance; explicit admin load/clear |
 | Bicep infrastructure | [infra/main.bicep](infra/main.bicep) | Dedicated B1 plan, separate UI/API Web Apps, SQL server/database, email identity role |
 | Identity bootstrap | [configure-ci.ps1](infra/configure-ci.ps1) | Separate GitHub OIDC identities, environment variables and narrowly scoped cloud permissions |
 | SQL identity grants | [grant_access.py](infra/grant_access.py) | Contained users for the API and database migration identity |
@@ -122,7 +124,7 @@ erDiagram
 |---|---|
 | `staff` | `id`, `name`, unique normalized `email`, `role` (`admin`/`manager`), `is_active` |
 | `system_admins`, `site_managers` | SQL views exposing the requested persona lists from `staff`; a single authentication identity avoids duplicate emails across roles |
-| `sites` | `id`, `name`, `state`, `zip`, `city`, `address`, IANA `time_zone`, `is_active` |
+| `sites` | `id`, `name`, `state`, `zip`, `city`, `address`, IANA `time_zone`, `is_active`, nullable `demo_dataset` |
 | `sites_managers` | Composite primary key `(site_id, manager_id)`; many-to-many assignments |
 | `site_schedule` | `id`, `site_id`, weekday Monday=0 through Sunday=6, local `start_at`, `end_at`; one interval per weekday |
 | `events` | One registration event per site, created automatically with the site |

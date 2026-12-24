@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from .api import router
 from .auth import router as auth_router
 from .db import SessionLocal
+from .demo import router as demo_router
 from .models import SchemaVersion
 
 logging.basicConfig(level=logging.INFO)
@@ -19,7 +20,7 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     with SessionLocal() as db:
         version = db.scalar(select(SchemaVersion.version))
-        if version != 1:
+        if version is None or version < 2:
             raise RuntimeError("Apply the db migrations before starting the API")
     yield
 
@@ -27,6 +28,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Visitors App API", version="1.0.0", lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(router)
+app.include_router(demo_router)
 
 
 @app.middleware("http")

@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { IonButton } from '@ionic/angular/standalone';
 import { Api, PageState } from './api';
-import { Site, SiteInput, Staff, Role } from './models';
+import { Site, SiteInput, Staff, Role, DemoStatus, isDemoSite } from './models';
 
 @Component({
   standalone: true, imports: [FormsModule, RouterLink, IonButton],
@@ -13,6 +13,14 @@ import { Site, SiteInput, Staff, Role } from './models';
       @if (error) { <div class="alert error" role="alert">{{ error }}</div> }
       @if (notice) { <div class="alert success" role="status">{{ notice }}</div> }
       @if (api.user()?.role === 'admin') {
+        <section class="card section-card" aria-labelledby="demo-title">
+          <div class="section-heading"><div><h2 id="demo-title">California food assistance demo <span class="badge demo">Demo</span></h2><p class="muted">Real site details; fictional registered visitors and historical attendance. Synthetic attendance is for demonstration only, not organizational performance.</p></div></div>
+          @if (demoStatus) {
+            <p>Loaded: {{ demoStatus.sites }} sites · {{ demoStatus.visitors }} visitors · {{ demoStatus.visits }} visits.</p>
+            <p class="muted">Available: {{ demoStatus.available_sites }} sites · {{ demoStatus.available_visitors }} visitors · {{ demoStatus.available_visits }} visits. Historical date range (UTC): {{ demoStatus.start }} – {{ demoStatus.end }}.</p>
+          }
+          <div class="modal-actions"><button class="button" (click)="loadDemo()" [disabled]="busy || !demoStatus">Load demo data</button><button class="button secondary danger" (click)="clearDemo()" [disabled]="busy || !demoStatus || !demoStatus.sites">Clear demo data</button></div>
+        </section>
         <div class="action-grid">
           <button class="action-card" (click)="editSite()" [disabled]="busy"><span class="icon-tile blue">＋</span><h3>Create sites</h3><p>Add a new place to welcome your community.</p><span class="action-link">Create a site →</span></button>
           <button class="action-card" (click)="showStaff = !showStaff" [disabled]="busy"><span class="icon-tile violet">♙</span><h3>Manage staff</h3><p>Manage administrators and assign site managers.</p><span class="action-link">{{ showStaff ? 'Hide staff' : 'Manage your team' }} →</span></button>
@@ -31,7 +39,7 @@ import { Site, SiteInput, Staff, Role } from './models';
         @if (busy && !sites.length) { <div class="empty-state" role="status">Loading your workspace…</div> }
         <div class="site-grid">
           @for (site of filteredSites; track site.id) {
-            <article class="card site-card"><div class="site-card-top"><span class="icon-tile">⌖</span><span class="badge" [class.inactive]="!site.is_active">{{ site.is_active ? 'Active' : 'Inactive' }}</span></div>
+            <article class="card site-card"><div class="site-card-top"><span class="icon-tile">⌖</span>@if (isDemoSite(site)) { <span class="badge demo">Demo</span> }<span class="badge" [class.inactive]="!site.is_active">{{ site.is_active ? 'Active' : 'Inactive' }}</span></div>
               <h3>{{ site.name }}</h3><p class="muted">{{ site.address }}<br>{{ site.city }}, {{ site.state }} {{ site.zip }}</p><p class="site-zone">◷ {{ site.time_zone }}</p>
               <div class="site-card-actions"><a class="button" [routerLink]="['/sites', site.id]">Open site →</a>
                 @if (api.user()?.role === 'admin') { <button class="text-button" (click)="editSite(site)" [disabled]="busy">Edit</button><button class="text-button" (click)="assign(site)" [disabled]="busy">Assign managers</button> }
@@ -73,15 +81,35 @@ export class DashboardComponent extends PageState implements OnInit {
   staffForm: { name: string; email: string; role: Role; is_active: boolean } | null = null;
   editingStaffId: number | null = null;
   assigningSite: Site | null = null; managerIds: number[] = [];
+  demoStatus: DemoStatus | null = null;
+  isDemoSite = isDemoSite;
   get filteredSites(): Site[] { const q = this.query.toLowerCase(); return this.sites.filter(s => `${s.name} ${s.city} ${s.state}`.toLowerCase().includes(q)); }
   get managers(): Staff[] { return this.staff.filter(s => s.role === 'manager' && s.is_active); }
   ngOnInit(): void { void this.run(() => this.load()); }
   async load(): Promise<void> {
+    const admin = this.api.user()?.role === 'admin';
     const [sites, staff] = await Promise.all([
       this.api.request<Site[]>('/sites'),
-      this.api.user()?.role === 'admin' ? this.api.request<Staff[]>('/staff') : Promise.resolve([])
+      admin ? this.api.request<Staff[]>('/staff') : Promise.resolve([])
     ]);
     this.sites = sites; this.staff = staff;
+    this.demoStatus = null;
+    if (admin) this.demoStatus = await this.api.request<DemoStatus>('/demo');
+  }
+  loadDemo(): void {
+    if (this.api.user()?.role !== 'admin') return;
+    void this.run(async () => {
+      const result = await this.api.request<DemoStatus & { message: string }>('/demo/load', 'POST');
+      await this.load(); this.notice = result.message;
+    });
+  }
+  clearDemo(): void {
+    if (this.api.user()?.role !== 'admin' || this.busy) return;
+    if (!confirm('Permanently remove ONLY tagged demo sites and all their child visitors, sessions, and visits? Staff and untagged real data will be retained. This cannot be undone.')) return;
+    void this.run(async () => {
+      const result = await this.api.request<{ message: string; sites_removed: number }>('/demo/clear', 'POST', { confirmation: 'CLEAR DEMO DATA' });
+      await this.load(); this.notice = `${result.message} (${result.sites_removed} sites removed.)`;
+    });
   }
   focusSites(): void { document.getElementById('sites')?.scrollIntoView({ behavior: 'smooth' }); }
   editSite(site?: Site): void {
