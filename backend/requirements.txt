@@ -1,0 +1,12 @@
+fastapi==0.168.2
+uvicorn[standard]==0.58.0
+sqlalchemy==2.1.10
+pyodbc==5.5.0
+azure-identity==1.27.1
+azure-communication-email==1.1.0
+pydantic-settings==2.16.4
+email-validator==2.4.0
+python-multipart==0.0.36
+openpyxl==3.1.5
+httpx==0.29.0
+tzdata==2026.6

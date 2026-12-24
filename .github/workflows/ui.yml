@@ -1,0 +1,65 @@
+name: Deploy UI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/ui.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-ui
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: node --check server.cjs
+      - run: npm run test:server
+      - run: |
+          test -f dist/browser/index.html
+          zip -r ../ui.zip dist/browser server.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-package
+          path: ui.zip
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: ui-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ui-package
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy only the UI app
+        run: |
+          az webapp deploy --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --name "${{ vars.AZURE_UI_APP }}" --src-path ui.zip --type zip --track-status false
+      - name: Verify UI readiness
+        run: |
+          curl --fail --retry 12 --retry-all-errors --retry-delay 15 \
+            "https://${{ vars.AZURE_UI_APP }}.azurewebsites.net/" --output /dev/null

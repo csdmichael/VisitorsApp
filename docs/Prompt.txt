@@ -1,0 +1,62 @@
+Generate a Visitors App to monitor CheckIns / Visits at specific event / location.
+
+User Personas:
+===============
+System Admin has full permissions and can maintain sites (create, edit, soft delete), and their schedules, maintain Site Managers, add more System Admins. It can also perform Site Manager permissions
+Site Manager can:
+- maintain RegisteredVisitors 
+- log in at any of sites he/she manages to activate CheckIn Screen every day so registered visitors can search for their name and checkin which creates a new visit record in Database
+- Each registered visitor can checkin once
+
+
+Technical
+==========
+Database is SQL Azure and it stores the following data:
+- System Admins (Id, Name, Email, IsActive)
+- Site Managers (Id, Name, Email, IsActive)
+- Sites (Id, Name, State, Zip, City, Address)
+- Sites_Managers: Many to many Relationship between Site Managers and Sites
+- SiteSchedule (Id, SiteId, DayOfWeek, StartAt, EndAt)
+- RegisteredVisitors (Id, Name, Email optional, Event Id)
+- Visits (Id, Timestamp, VisitorId) - This is a Transactional Table to track all visits
+
+APIs should use python / FastAPI to handle all operations to DB and authentication
+
+Authentication uses OTP Code sent via email for System Admins and Site Managers. No authentication for visitors needed.
+Seed System Admins table with: 
+    - Michael Yaacoub (myaacoub@microsoft.com)
+
+UX uses Ionic, Angular, Typescript with the following:
+- Seperate Layout per device (desktop/web, mobile, ipad) to optimize the user experience on every device with least white space and slick high fidelity Layout
+- Header has Microsoft Logo
+- Footer has Michael Yaacoub | Sr Solution Engineer | LinkedIn (https://www.linkedin.com/in/michael-yaacoub-7a46436/) | GitHub (https://github.com/csdmichael/VisitorsApp)
+- UX flow:
+    - Landing Page should be the sign in / authentication Page
+    - After user signs in which is either a System Admin or a Site Manager:
+        - If System Admin, show these options:
+            - Create Sites / Assign Managers 
+            - Pick Site 
+        - If Site Manager:
+            - Pick Site 
+    - Pick Site screen:
+        It displays all sites for system admin and assigned sites for site managers to select once
+    - Site selected Screen will display these options:
+        - Maintain Registered Visitors
+        - Track visits
+    - Maintain Registered Visitors screen allows to download excel template and upload visitors list or add them in UI and saves to DB
+    - Create Sites / Assign Managers screen allows to maintain sites and their schedules and assign managers
+    - Track Visits should allow registered visitors to find their names using auto-complete search box and
+        once a visitor checks in, the screen should show message for a sec that checked in successfully, increase counter gadget that show how many visited out of registered (e.g 5/10)
+        and stays on same screen so next person inline can search their name.
+    - Add reporting capabilities to track historical visits across each site and overall with charts, tables, filtering capabilities by date range, sites with rollups
+    - Reporting point of view and data should respect level of access for System Admins versus site managers.
+
+Subscription / RG to deploy: https://portal.azure.com/#@caldova37587778.onmicrosoft.com/resource/subscriptions/cf824570-a8ba-497a-a184-0a52f1830aa9/resourceGroups/m365-myaacoub
+
+For SQL Azure, leverage any existing server in same RG and if not exist, create new SQL Server for this DB.
+For OTP emails, leverage any sendgrid service in same RG.
+Create new B1 App Service plan for this App and host UX and API on same App Service Plan.
+Create separate deployment github actions / workflows for ui, api, db and each workflow can trigger when files in this folder changes without affecting others
+Commit, deploy and publish code to github and to azure. Test and fix issues and redeploy.
+Create MIT license file for Michael Yaacoub @ Microsoft and add disclaimer that this is an accelerator only and not a product and microsoft is not responsible to support it and it is customer responsibility to clone and maintain.
+Also generate readme with TOC to cover architecture starting with diagram and document all components well.

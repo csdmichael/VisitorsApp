@@ -1,0 +1,65 @@
+name: Deploy API
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/api.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest -q
+      - name: Package only API runtime files
+        run: |
+          if grep -q $'\r' startup.sh; then echo 'startup.sh must have LF endings'; exit 1; fi
+          zip -r ../api.zip app requirements.txt startup.sh -x '*/__pycache__/*' '*.pyc'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: api-package
+          path: api.zip
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: api-production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: api-package
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy only the API app
+        run: |
+          az webapp deploy --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --name "${{ vars.AZURE_API_APP }}" --src-path api.zip --type zip --track-status false
+      - name: Verify API readiness
+        run: |
+          curl --fail --retry 20 --retry-all-errors --retry-delay 15 \
+            "https://${{ vars.AZURE_API_APP }}.azurewebsites.net/api/health"
