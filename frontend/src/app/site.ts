@@ -15,14 +15,17 @@ import { Site, Visitor, Schedule, Session } from './models';
       @if (error) { <div class="alert error" role="alert">{{ error }}</div> }
       @if (notice) { <div class="alert success" role="status">{{ notice }}</div> }
       <div class="site-overview">
-        <section class="session-banner"><div><span class="eyebrow">WELCOME YOUR VISITORS</span><h2>Ready to open the doors?</h2><p>Activate today's session, then open the public kiosk.<br>No visitor account or sign-in needed.</p></div>
+        <section class="session-banner"><div><span class="eyebrow">WELCOME YOUR VISITORS</span><h2>{{ session ? 'Your session is open' : 'Ready to open the doors?' }}</h2><p>{{ session ? 'Open the public kiosk for visitors to check in.' : "Activate today's session, then open the public kiosk." }}<br>No visitor account or sign-in needed.</p></div>
           <div class="session-actions">
             @if (session) {
               <span class="badge">{{ session.visited }} / {{ session.registered }} checked in</span>
               <p>{{ session.day | date:'mediumDate' }}</p>
               <button class="button light" (click)="openKiosk()" [disabled]="busy">Open kiosk ↗</button>
               <button class="text-button light-text" (click)="closeSession()" [disabled]="busy">Close session</button>
-            } @else { <ion-button (click)="activate()" [disabled]="busy || !site?.is_active">{{ busy ? 'Please wait…' : 'Activate session →' }}</ion-button> }
+            } @else {
+              <button class="button light" (click)="activate()" [disabled]="busy || !site?.is_active">{{ busy ? 'Please wait…' : 'Activate session →' }}</button>
+              @if (site && !site.is_active) { <p>This site is inactive. Contact an administrator before starting a session.</p> }
+            }
           </div>
         </section>
       </div>
