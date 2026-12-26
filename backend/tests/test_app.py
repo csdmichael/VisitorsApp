@@ -280,10 +280,15 @@ def test_demo_load_reporting_and_clear_preserves_untagged_data(setup):
     real_site = site(client, "[DEMO CA] User-created site without a demo attribute")
     real_visitor = visitor(client, real_site, "Real Record")
     session = client.post(f"/api/sites/{real_site}/sessions").json()
-    client.post(f"/api/kiosk/{session['token']}/checkin", json={"visitor_id": real_visitor})
+    assert client.post(f"/api/kiosk/{session['token']}/checkin", json={"visitor_id": real_visitor}).status_code == 200
     loaded = client.post("/api/demo/load")
     assert loaded.status_code == 200, loaded.text
     data = loaded.json()
+    with factory() as db:
+        real_visit = db.scalar(select(Visit).where(Visit.visitor_id == real_visitor))
+        assert real_visit is not None
+        real_visit.timestamp = datetime.fromisoformat(data["end"])
+        db.commit()
     assert data["sites"] == 10
     assert data["visitors"] == 400
     assert data["visits"] == data["available_visits"]

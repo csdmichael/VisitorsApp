@@ -47,6 +47,7 @@ implementation.** See [Disclaimer](DISCLAIMER.md) and [MIT License](LICENSE).
   - [Solution architecture walkthrough](#solution-architecture-walkthrough)
   - [Data and flow walkthrough](#data-and-flow-walkthrough)
   - [Phase 2 walkthrough](#phase-2-walkthrough)
+- [Additional guides](#additional-guides)
 - [Deployed URLs](#deployed-urls)
 - [Roles and access](#roles-and-access)
 - [User journeys](#user-journeys)
@@ -64,6 +65,15 @@ implementation.** See [Disclaimer](DISCLAIMER.md) and [MIT License](LICENSE).
 - [Operations and customer responsibilities](#operations-and-customer-responsibilities)
 - [License and disclaimer](#license-and-disclaimer)
 - [Microsoft Learn references](#microsoft-learn-references)
+
+## Additional guides
+
+- [Azure consumption (ACR) and value estimate](docs/AZURE-ACR-README.md) —
+  environment-by-environment planning assumptions and projected Azure costs.
+- [Administrator installation guide](docs/ADMIN-INSTALL-README.md) — prerequisites,
+  provisioning, private SQL, deployment and verification.
+- [User guide](docs/USER-GUIDE-README.md) | [PDF](docs/USER-GUIDE.pdf) —
+  illustrated administrator, manager and visitor workflows.
 
 ## Architecture and components
 
